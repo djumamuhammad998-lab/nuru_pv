@@ -1,0 +1,120 @@
+name: nuru_pv
+description: "Logiciel de dimensionnement de centrales solaires PV hors-réseau et hybride."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+
+  flutter:
+    sdk: flutter
+
+  # ============================================
+  # UI & ICÔNES
+  # ============================================
+  cupertino_icons: ^1.0.8
+
+  # ============================================
+  # GESTION D'ÉTAT
+  # ============================================
+  flutter_riverpod: ^2.5.1
+
+  # ============================================
+  # RÉSEAU & API
+  # ============================================
+  http: ^1.2.1
+
+  # ============================================
+  # EXCEL / CSV
+  # ============================================
+  excel_plus: ^2.29.3
+  csv: ^6.0.0
+
+  # ============================================
+  # FICHIERS LOCAUX
+  # ============================================
+  path_provider: ^2.1.3
+  file_picker: ^8.0.0
+
+  # ============================================
+  # PDF & IMPRESSION
+  # ============================================
+  pdf: ^3.11.0
+  printing: ^5.12.0
+
+  # ============================================
+  # IMAGES
+  # ============================================
+  image_picker: ^1.1.2
+
+  # ============================================
+  # BASE DE DONNÉES LOCALE (Hive)
+  # ============================================
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  # NOTE : Si tu utilises des @HiveType / adapters, décommente :
+  # hive_generator: ^2.0.1  (dans dev_dependencies)
+  # build_runner: ^2.4.9    (dans dev_dependencies)
+
+  # ============================================
+  # GPS (uniquement Android/iOS/Web)
+  # ============================================
+  geolocator: ^10.1.0
+
+  # ============================================
+  # GÉOLOCALISATION WEB (uniquement Web)
+  # ============================================
+  universal_html: ^2.2.4
+
+  # ============================================
+  # ✅ AJOUTS RECOMMANDÉS (manquants dans ton fichier)
+  # ============================================
+
+  # Permissions runtime (Android : géoloc, stockage, etc.)
+  permission_handler: ^11.3.1
+
+  # Utilitaires de plateforme (kIsWeb, defaultTargetPlatform)
+  # → déjà fourni par flutter/foundation, mais utile d'avoir :
+  # flutter/foundation est inclus dans flutter SDK, pas besoin de package.
+
+  # Pour les dates / formatage (rapports PDF, etc.)
+  intl: ^0.19.0
+
+  # Pour les icônes supplémentaires (optionnel mais utile)
+  # font_awesome_flutter: ^10.7.0
+  
+  # ✅ NOUVEAU : Mise à jour automatique (Desktop)
+  desktop_updater: ^3.1.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+  # ✅ Utile si tu ajoutes des Hive adapters
+  # hive_generator: ^2.0.1
+  # build_runner: ^2.4.9
+
+# ============================================
+# CONFIGURATION FLUTTER
+# ============================================
+flutter:
+  uses-material-design: true
+
+  # Déclaration des assets
+  # ⚠️ IMPORTANT : chaque dossier doit exister, sinon `flutter pub get` échoue.
+  # Si `assets/data/` est vide, retire cette ligne.
+  assets:
+    - assets/images/
+    - assets/data/
+
+  # (Optionnel) Déclaration des polices
+  # fonts:
+  #   - family: Roboto
+  #     fonts:
+  #       - asset: assets/fonts/Roboto-Regular.ttf
+  #       - asset: assets/fonts/Roboto-Bold.ttf
+  #         weight: 700
