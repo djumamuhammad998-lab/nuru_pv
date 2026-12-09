@@ -7,9 +7,7 @@ import 'dart:convert';
 import '../../core/services/weather_service.dart';
 import '../../core/models/site_data.dart';
 
-// ============================================================
-// IMPORTS CONDITIONNELS POUR ÉVITER LES CRASHS WINDOWS
-// ============================================================
+// Imports conditionnels pour éviter les crashs Windows
 import 'package:geolocator/geolocator.dart';
 import 'package:universal_html/html.dart' as html;
 
@@ -71,7 +69,6 @@ class _SaisiePageState extends State<SaisiePage> {
   final _margeController = TextEditingController(text: "0");
   final _facteurSimultaneiteController = TextEditingController(text: "1.00");
 
-  // Contrôleurs site
   final _pshDefavorableController = TextEditingController();
   final _pshMoyenController = TextEditingController();
   final _tempMaxController = TextEditingController();
@@ -82,7 +79,6 @@ class _SaisiePageState extends State<SaisiePage> {
   final _performanceRatioController = TextEditingController(text: "0.65");
   final _autonomieController = TextEditingController(text: "1.00");
 
-  // Contrôleurs câbles
   final _longueurPvController = TextEditingController(text: "7.0");
   final _longueurBatterieController = TextEditingController(text: "1.5");
   final _longueurAcController = TextEditingController(text: "1.0");
@@ -119,6 +115,8 @@ class _SaisiePageState extends State<SaisiePage> {
   String _selectedRegulateur = 'Auto';
   String _selectedTensionBus = 'Auto';
 
+  int _activeTabIndex = 0;
+
   @override
   void initState() {
     super.initState();
@@ -128,17 +126,11 @@ class _SaisiePageState extends State<SaisiePage> {
     _chargerParametresExistants();
   }
 
-  // ============================================================
-  // DÉTECTION DE PLATEFORME (Windows / Web / Mobile)
-  // ============================================================
-
   bool get _isMobilePlatform {
     if (kIsWeb) return false;
     return defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
   }
-
-  // ==================== CHARGEMENT DES PARAMÈTRES ====================
 
   void _chargerParametresExistants() {
     final Map? params = _box.get('parametres', defaultValue: null);
@@ -169,11 +161,7 @@ class _SaisiePageState extends State<SaisiePage> {
         _selectedSecours = params['secours'].toString();
       if (params['chargeCritique'] != null)
         _selectedChargeCritique = params['chargeCritique'].toString();
-
-      // LOGIQUE DE CASCADE : Si le système est autonome, le secours doit être Aucun
-      if (_selectedTypeSysteme == 'Autonome') {
-        _selectedSecours = 'Aucun';
-      }
+      if (_selectedTypeSysteme == 'Autonome') _selectedSecours = 'Aucun';
     }
   }
 
@@ -228,11 +216,7 @@ class _SaisiePageState extends State<SaisiePage> {
         aChange = true;
       }
     }
-
-    if (aChange) {
-      _box.put('villes', nouvellesVilles);
-    }
-
+    if (aChange) _box.put('villes', nouvellesVilles);
     _chargerVillesHive();
   }
 
@@ -253,7 +237,6 @@ class _SaisiePageState extends State<SaisiePage> {
     final List<dynamic> villes = _box.get('villes', defaultValue: []);
     final ville = villes.firstWhere((v) => v['nom'] == nomVille,
         orElse: () => <String, dynamic>{});
-
     if (ville.isNotEmpty) {
       setState(() {
         _pshDefavorableController.text =
@@ -274,13 +257,10 @@ class _SaisiePageState extends State<SaisiePage> {
     }
   }
 
-  // ==================== APPEL API ====================
-
   Future<void> _chargerDonneesApi(String villeNom,
       [double lat = -2.95, double lon = 25.92]) async {
     if (villeNom.isEmpty) return;
     setState(() => _isLoadingApi = true);
-
     try {
       final site = await WeatherService.fetchSiteData(
           ville: villeNom, lat: lat, lon: lon);
@@ -306,8 +286,6 @@ class _SaisiePageState extends State<SaisiePage> {
     }
   }
 
-  // ==================== SAUVEGARDE ====================
-
   void _sauvegarderEtCalculer() {
     if (_selectedVille == null || _selectedVille!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -315,11 +293,7 @@ class _SaisiePageState extends State<SaisiePage> {
           backgroundColor: Colors.red));
       return;
     }
-
-    // LOGIQUE : Forcer Aucun si Autonome
-    if (_selectedTypeSysteme == 'Autonome') {
-      _selectedSecours = 'Aucun';
-    }
+    if (_selectedTypeSysteme == 'Autonome') _selectedSecours = 'Aucun';
 
     _box.put('parametres', {
       'nomProjet': _nomProjetController.text,
@@ -359,33 +333,26 @@ class _SaisiePageState extends State<SaisiePage> {
     }
     _box.put('site_actif', villeActive);
 
-    if (_moduleSelectionneDetails != null) {
-      _box.put('module_choisi',
-          Map<String, dynamic>.from(_moduleSelectionneDetails!));
-    } else {
-      _box.put('module_choisi', <String, dynamic>{'nom': 'Auto'});
-    }
-
-    if (_batterieSelectionneeDetails != null) {
-      _box.put('batterie_choisie',
-          Map<String, dynamic>.from(_batterieSelectionneeDetails!));
-    } else {
-      _box.put('batterie_choisie', <String, dynamic>{'nom': 'Auto'});
-    }
-
-    if (_regulateurSelectionneDetails != null) {
-      _box.put('regulateur_choisi',
-          Map<String, dynamic>.from(_regulateurSelectionneDetails!));
-    } else {
-      _box.put('regulateur_choisi', <String, dynamic>{'nom': 'Auto'});
-    }
-
-    if (_onduleurSelectionneDetails != null) {
-      _box.put('onduleur_choisi',
-          Map<String, dynamic>.from(_onduleurSelectionneDetails!));
-    } else {
-      _box.put('onduleur_choisi', <String, dynamic>{'nom': 'Auto'});
-    }
+    _box.put(
+        'module_choisi',
+        _moduleSelectionneDetails != null
+            ? Map<String, dynamic>.from(_moduleSelectionneDetails!)
+            : <String, dynamic>{'nom': 'Auto'});
+    _box.put(
+        'batterie_choisie',
+        _batterieSelectionneeDetails != null
+            ? Map<String, dynamic>.from(_batterieSelectionneeDetails!)
+            : <String, dynamic>{'nom': 'Auto'});
+    _box.put(
+        'regulateur_choisi',
+        _regulateurSelectionneDetails != null
+            ? Map<String, dynamic>.from(_regulateurSelectionneDetails!)
+            : <String, dynamic>{'nom': 'Auto'});
+    _box.put(
+        'onduleur_choisi',
+        _onduleurSelectionneDetails != null
+            ? Map<String, dynamic>.from(_onduleurSelectionneDetails!)
+            : <String, dynamic>{'nom': 'Auto'});
 
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text(
@@ -393,59 +360,41 @@ class _SaisiePageState extends State<SaisiePage> {
         backgroundColor: Color(0xFF00C853)));
   }
 
-  // ============================================================
-  // MÉTHODE UNIFIÉE DE RÉCUPÉRATION GPS (Web / Mobile / Desktop)
-  // ============================================================
   Future<Map<String, double>?> _obtenirPositionGps() async {
-    // ----- CAS 1 : WEB -----
     if (kIsWeb) {
       try {
         final position =
             await html.window.navigator.geolocation.getCurrentPosition();
         final coords = position.coords;
-        if (coords?.latitude != null && coords?.longitude != null) {
+        if (coords?.latitude != null && coords?.longitude != null)
           return {
             'lat': coords!.latitude!.toDouble(),
-            'lon': coords.longitude!.toDouble(),
+            'lon': coords.longitude!.toDouble()
           };
-        }
         return null;
       } catch (e) {
-        debugPrint('Erreur GPS Web : $e');
         return null;
       }
     }
-
-    // ----- CAS 2 : MOBILE (Android / iOS) -----
     if (_isMobilePlatform) {
       try {
         bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
         if (!serviceEnabled) return null;
-
         LocationPermission permission = await Geolocator.checkPermission();
         if (permission == LocationPermission.denied) {
           permission = await Geolocator.requestPermission();
           if (permission == LocationPermission.denied) return null;
         }
         if (permission == LocationPermission.deniedForever) return null;
-
         Position position = await Geolocator.getCurrentPosition(
             timeLimit: const Duration(seconds: 15));
-        return {
-          'lat': position.latitude,
-          'lon': position.longitude,
-        };
+        return {'lat': position.latitude, 'lon': position.longitude};
       } catch (e) {
-        debugPrint('Erreur GPS Mobile : $e');
         return null;
       }
     }
-
-    // ----- CAS 3 : DESKTOP (Windows / Linux / macOS) -----
     return null;
   }
-
-  // ==================== DIALOGUE NOUVELLE VILLE ====================
 
   void _ouvrirDialogueNouvelleVille() {
     final nouvelleVilleController = TextEditingController();
@@ -473,26 +422,17 @@ class _SaisiePageState extends State<SaisiePage> {
                             foregroundColor: Colors.white),
                         onPressed: () async {
                           final position = await _obtenirPositionGps();
-
                           if (!context.mounted) return;
-
                           if (position == null) {
-                            String message;
-                            if (kIsWeb) {
-                              message =
-                                  'Autorisez la localisation dans le navigateur.';
-                            } else if (_isMobilePlatform) {
-                              message =
-                                  'Activez le GPS et autorisez la permission.';
-                            } else {
-                              message = 'GPS non disponible sur Windows. '
-                                  'Utilisez la recherche ou les villes RDC.';
-                            }
+                            String message = kIsWeb
+                                ? 'Autorisez la localisation.'
+                                : (_isMobilePlatform
+                                    ? 'Activez le GPS.'
+                                    : 'GPS non disponible sur Windows.');
                             ScaffoldMessenger.of(context)
                                 .showSnackBar(SnackBar(content: Text(message)));
                             return;
                           }
-
                           setStateDialog(() {
                             latController.text =
                                 position['lat']!.toStringAsFixed(4);
@@ -545,30 +485,19 @@ class _SaisiePageState extends State<SaisiePage> {
                                   });
                                 } else {
                                   if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context)
-                                      .showSnackBar(const SnackBar(
-                                    content: Text('Aucun résultat trouvé.'),
-                                    backgroundColor: Colors.orange,
-                                  ));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content:
+                                              Text('Aucun résultat trouvé.'),
+                                          backgroundColor: Colors.orange));
                                 }
-                              } else {
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(const SnackBar(
-                                  content: Text(
-                                      'Erreur serveur. Réessayez plus tard.'),
-                                  backgroundColor: Colors.red,
-                                ));
                               }
                             } catch (e) {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                      'Erreur réseau. Vérifiez votre connexion.'),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
+                                  const SnackBar(
+                                      content: Text('Erreur réseau.'),
+                                      backgroundColor: Colors.red));
                             }
                           },
                           child: const Text('GPS Auto'),
@@ -586,10 +515,10 @@ class _SaisiePageState extends State<SaisiePage> {
                       decoration: const InputDecoration(
                           labelText: 'Villes prédéfinies (RDC)',
                           border: OutlineInputBorder()),
-                      items: villesRDC.keys.map((String key) {
-                        return DropdownMenuItem<String>(
-                            value: key, child: Text(key));
-                      }).toList(),
+                      items: villesRDC.keys
+                          .map((String key) => DropdownMenuItem<String>(
+                              value: key, child: Text(key)))
+                          .toList(),
                       onChanged: (String? newValue) {
                         if (newValue != null) {
                           setStateDialog(() {
@@ -606,24 +535,24 @@ class _SaisiePageState extends State<SaisiePage> {
                     Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: latController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true, signed: true),
-                            decoration: const InputDecoration(
-                                labelText: 'Lat', border: OutlineInputBorder()),
-                          ),
-                        ),
+                            child: TextField(
+                                controller: latController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true, signed: true),
+                                decoration: const InputDecoration(
+                                    labelText: 'Lat',
+                                    border: OutlineInputBorder()))),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: TextField(
-                            controller: lonController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true, signed: true),
-                            decoration: const InputDecoration(
-                                labelText: 'Lon', border: OutlineInputBorder()),
-                          ),
-                        ),
+                            child: TextField(
+                                controller: lonController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true, signed: true),
+                                decoration: const InputDecoration(
+                                    labelText: 'Lon',
+                                    border: OutlineInputBorder()))),
                       ],
                     ),
                   ],
@@ -656,8 +585,6 @@ class _SaisiePageState extends State<SaisiePage> {
       },
     );
   }
-
-  // ==================== ENREGISTREMENT DANS HIVE ====================
 
   Future<void> _enregistrerVilleDansHive(SiteData site) async {
     final List<dynamic> currentVilles =
@@ -692,484 +619,188 @@ class _SaisiePageState extends State<SaisiePage> {
   }
 
   // ==================== UI ====================
-
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFF5F6F8), Color(0xFFE3F2FD)],
-        ),
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: const [
-                Icon(Icons.edit_document, size: 40, color: Color(0xFF1E3A5F)),
-                SizedBox(width: 15),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Saisie du Projet',
-                        style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1E3A5F))),
-                    Text(
-                        'Remplissez les cellules ci-dessous. Tout le reste est calculé automatiquement.',
-                        style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.black54,
-                            fontStyle: FontStyle.italic)),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 30),
+      color: const Color(0xFFF8F9FA),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth > 900;
 
-            // Section 1 : Projet
-            _buildSectionCard(
-              icon: Icons.business,
-              title: '1. PROJET',
+          return SingleChildScrollView(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildTextField('Nom du client / projet', _nomProjetController),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildDropdown('Site (Ville)', _villesList, _selectedVille,
-                      (val) {
-                    setState(() => _selectedVille = val);
-                    if (val != null) _chargerDonneesVilleDepuisHive(val);
-                  }),
-                  _buildDropdown(
-                      'Type de système',
-                      _typesSysteme,
-                      _selectedTypeSysteme,
-                      (val) => setState(() {
-                            _selectedTypeSysteme = val!;
-                            // LOGIQUE DEMANDÉE : Si Autonome, on force Aucun
-                            if (_selectedTypeSysteme == 'Autonome') {
-                              _selectedSecours = 'Aucun';
-                            }
-                          })),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildDropdown(
-                          'Secours (si hybride)',
-                          _selectedTypeSysteme == 'Autonome'
-                              ? ['Aucun']
-                              : _secoursList,
-                          _selectedSecours,
-                          (val) => setState(() => _selectedSecours = val!)),
-                      if (_selectedTypeSysteme == 'Hybride' &&
-                          _selectedSecours != 'Aucun')
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, left: 4),
-                          child: Text(
-                            'Le secours choisi influence le dimensionnement du groupe électrogène, '
-                            'le courant de charge de la batterie, et la priorité de fonctionnement.',
-                            style:
-                                TextStyle(fontSize: 12, color: Colors.blueGrey),
+                // ✅ 1. EN-TÊTE VISUEL (Image de la maison)
+                Container(
+                  width: double.infinity,
+                  height: isWide ? 300 : 200,
+                  decoration: const BoxDecoration(
+                    image: DecorationImage(
+                      image: AssetImage('assets/images/header_solar.jpg'),
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withOpacity(0.2),
+                          Colors.black.withOpacity(0.7)
+                        ],
+                      ),
+                    ),
+                    padding: const EdgeInsets.all(32.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Saisie du Projet',
+                          style: TextStyle(
+                            fontSize: isWide ? 40 : 28,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
                           ),
                         ),
-                    ],
-                  ),
-                  _buildDropdown(
-                      'Charge critique ?',
-                      _chargeCritiqueList,
-                      _selectedChargeCritique,
-                      (val) => setState(() => _selectedChargeCritique = val!)),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildDropdown(
-                      'Technologie de batterie',
-                      _technoBatterie,
-                      _selectedTechno,
-                      (val) => setState(() => _selectedTechno = val!)),
-                  _buildDropdown(
-                      'Implantation',
-                      _implantationList,
-                      _selectedImplantation,
-                      (val) => setState(() => _selectedImplantation = val!)),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildTextField(
-                      'Marge de croissance des besoins (%)', _margeController,
-                      suffixText: 'Conseillé 10-25 %'),
-                  _buildTextField('Facteur de simultanéité des charges',
-                      _facteurSimultaneiteController,
-                      suffixText: '0,5–0,9 ; 1 = tout allumé'),
-                ]),
-              ],
-            ),
-            const SizedBox(height: 25),
-
-            // Section 2 : Données du site
-            _buildSectionCard(
-              icon: Icons.wb_sunny,
-              title: '2. DONNÉES DU SITE',
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: _buildDropdown(
-                          'Site (Ville)', _villesList, _selectedVille, (val) {
-                        setState(() => _selectedVille = val);
-                        if (val != null) _chargerDonneesVilleDepuisHive(val);
-                      }),
-                    ),
-                    const SizedBox(width: 10),
-                    IconButton(
-                      onPressed: _ouvrirDialogueNouvelleVille,
-                      icon: const Icon(Icons.add_circle,
-                          color: Color(0xFF1E3A5F), size: 32),
-                      tooltip: 'Ajouter un nouveau lieu',
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00C853),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 18, horizontal: 20),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8))),
-                      onPressed: _isLoadingApi
-                          ? null
-                          : () {
-                              if (_selectedVille != null) {
-                                final lat =
-                                    double.tryParse(_latitudeController.text) ??
-                                        -2.95;
-                                final lon = double.tryParse(
-                                        _longitudeController.text) ??
-                                    25.92;
-                                _chargerDonneesApi(_selectedVille!, lat, lon);
-                              }
-                            },
-                      icon: _isLoadingApi
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.cloud_download),
-                      label: const Text('Actualiser API'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildTextField(
-                      'PSH Défavorable (h/j)', _pshDefavorableController),
-                  _buildTextField(
-                      'PSH Moyen annuel (h/j)', _pshMoyenController),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildTextField('Température Max (°C)', _tempMaxController),
-                  _buildTextField('Température Min (°C)', _tempMinController),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildTextField('Latitude (°)', _latitudeController),
-                  _buildTextField('Longitude (°)', _longitudeController),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildTextField('Altitude (m)', _altitudeController),
-                  _buildTextField(
-                      'Performance Ratio (PR)', _performanceRatioController,
-                      suffixText: '0,62–0,72'),
-                ]),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildTextField('Jours d\'autonomie', _autonomieController,
-                      suffixText: 'ex: 1,00 j'),
-                ]),
-              ],
-            ),
-            const SizedBox(height: 25),
-
-            // Section 3 : Composants
-            _buildSectionCard(
-              icon: Icons.solar_power,
-              title: '3. COMPOSANTS',
-              children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () {
-                      _chargerComposantsCatalogue();
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                          content: Text('Liste des composants rafraîchie !')));
-                    },
-                    icon: const Icon(Icons.refresh, color: Colors.blue),
-                    label: const Text('Rafraîchir le catalogue',
-                        style: TextStyle(color: Colors.blue)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _buildResponsiveRow([
-                  _buildDropdown('Module PV', _modulesPvList, _selectedModulePv,
-                      (val) {
-                    setState(() {
-                      _selectedModulePv = val!;
-                      if (val != 'Auto') {
-                        final catalogue =
-                            _box.get('catalogue', defaultValue: []);
-                        final trouve = catalogue.firstWhere(
-                            (e) => e['nom'] == val,
-                            orElse: () => <String, dynamic>{});
-                        _moduleSelectionneDetails =
-                            trouve.isEmpty ? null : trouve;
-                      } else {
-                        _moduleSelectionneDetails = null;
-                      }
-                    });
-                  }),
-                  _buildDropdown(
-                      'Unité de batterie', _batteriesList, _selectedBatterie,
-                      (val) {
-                    setState(() {
-                      _selectedBatterie = val!;
-                      if (val != 'Auto') {
-                        final catalogue =
-                            _box.get('catalogue', defaultValue: []);
-                        final trouve = catalogue.firstWhere(
-                            (e) => e['nom'] == val,
-                            orElse: () => <String, dynamic>{});
-                        _batterieSelectionneeDetails =
-                            trouve.isEmpty ? null : trouve;
-                      } else {
-                        _batterieSelectionneeDetails = null;
-                      }
-                    });
-                  }),
-                ]),
-                // ✅ NOUVEAU : Affichage du résumé du panneau sélectionné
-                if (_moduleSelectionneDetails != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.blue.shade200),
-                      ),
-                      child: Text(
-                        'Détails du panneau : Voc ${_moduleSelectionneDetails!['voc']} V • Vmp ${_moduleSelectionneDetails!['vmp']} V • Isc ${_moduleSelectionneDetails!['isc']} A',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.blue.shade900,
-                            fontWeight: FontWeight.w500),
-                      ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Remplissez les détails de votre installation pour un dimensionnement précis.',
+                          style: TextStyle(
+                            fontSize: isWide ? 18 : 14,
+                            color: Colors.white.withOpacity(0.9),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                const SizedBox(height: 15),
-                _buildResponsiveRow([
-                  _buildDropdown(
-                      'Onduleur-chargeur', _onduleursList, _selectedOnduleur,
-                      (val) {
-                    setState(() {
-                      _selectedOnduleur = val!;
-                      if (val != 'Auto') {
-                        final catalogue =
-                            _box.get('catalogue', defaultValue: []);
-                        final trouve = catalogue.firstWhere(
-                            (e) => e['nom'] == val,
-                            orElse: () => <String, dynamic>{});
-                        _onduleurSelectionneDetails =
-                            trouve.isEmpty ? null : trouve;
-                      } else {
-                        _onduleurSelectionneDetails = null;
-                      }
-                    });
-                  }),
-                  _buildDropdown(
-                      'Régulateur MPPT', _regulateursList, _selectedRegulateur,
-                      (val) {
-                    setState(() {
-                      _selectedRegulateur = val!;
-                      if (val != 'Auto') {
-                        final catalogue =
-                            _box.get('catalogue', defaultValue: []);
-                        final trouve = catalogue.firstWhere(
-                            (e) => e['nom'] == val,
-                            orElse: () => <String, dynamic>{});
-                        _regulateurSelectionneDetails =
-                            trouve.isEmpty ? null : trouve;
-                      } else {
-                        _regulateurSelectionneDetails = null;
-                      }
-                    });
-                  }),
-                ]),
-                const SizedBox(height: 15),
-                _buildDropdown(
-                    'Tension du bus batterie (V)',
-                    _tensionBusList,
-                    _selectedTensionBus,
-                    (val) => setState(() => _selectedTensionBus = val!)),
-              ],
-            ),
-            const SizedBox(height: 25),
-
-            // Section 4 : Câbles
-            _buildSectionCard(
-              icon: Icons.cable,
-              title: '4. CÂBLES (Longueurs en mètres)',
-              children: [
-                _buildResponsiveRow([
-                  _buildTextField(
-                      'Longueur string PV → régulateur', _longueurPvController,
-                      suffixText: 'Guide : chute ≤ 1,5 %'),
-                  _buildTextField('Longueur batterie ↔ onduleur',
-                      _longueurBatterieController,
-                      suffixText: 'Le plus court possible'),
-                ]),
-                const SizedBox(height: 15),
-                _buildTextField(
-                    'Longueur AC onduleur → tableau', _longueurAcController),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // ✅ NOUVEAU BLOC : Informations techniques selon le choix
-            if (_selectedTypeSysteme == 'Hybride') ...[
-              _buildInfoCard(),
-            ] else if (_selectedTypeSysteme == 'Autonome') ...[
-              _buildInfoAutonomeCard(),
-            ],
-
-            const SizedBox(height: 30),
-
-            // Bouton de validation
-            Center(
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF00C853),
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
                 ),
-                onPressed: _sauvegarderEtCalculer,
-                icon: const Icon(Icons.calculate, size: 28),
-                label: const Text('Enregistrer & Calculer',
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ),
+
+                // ✅ 2. CONTENU PRINCIPAL (Carte blanche avec onglets)
+                Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                            color: Colors.black.withOpacity(0.05),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4)),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // ✅ CORRECTION : Barre d'onglets défilable
+                        Container(
+                          decoration: const BoxDecoration(
+                            border: Border(
+                                bottom: BorderSide(color: Colors.black12)),
+                          ),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _buildTabItem(0, '1. PROJET', Icons.business),
+                                _buildTabItem(1, '2. SITE', Icons.wb_sunny),
+                                _buildTabItem(
+                                    2, '3. COMPOSANTS', Icons.solar_power),
+                                _buildTabItem(3, '4. CÂBLES', Icons.cable),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Zone de contenu
+                        Padding(
+                          padding: const EdgeInsets.all(24.0),
+                          child: _buildActiveTabContent(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // ✅ 3. BANDEAU DE PIED DE PAGE (Images + Textes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 24.0, vertical: 12.0),
+                  child: isWide
+                      ? Row(
+                          children: [
+                            Expanded(
+                                child: _buildFooterItem(
+                                    'assets/images/solar_plan.jpg',
+                                    'Panneaux Photovoltaïques',
+                                    'Convertissez la lumière du soleil en énergie.')),
+                            const SizedBox(width: 24),
+                            Expanded(
+                                child: _buildFooterItem(
+                                    'assets/images/solar_plan.jpg',
+                                    'Dimensionnement Précis',
+                                    'Calculs basés sur les normes internationales.')),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            _buildFooterItem(
+                                'assets/images/solar_plan.jpg',
+                                'Panneaux Photovoltaïques',
+                                'Convertissez la lumière du soleil en énergie.'),
+                            const SizedBox(height: 16),
+                            _buildFooterItem(
+                                'assets/images/solar_plan.jpg',
+                                'Dimensionnement Précis',
+                                'Calculs basés sur les normes internationales.'),
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 32),
+              ],
             ),
-            const SizedBox(height: 50),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  // ==================== WIDGETS D'INFORMATION TECHNIQUE ====================
+  // ============================================================
+  // GESTION DES ONGLETS ET DU CONTENU
+  // ============================================================
 
-  Widget _buildInfoCard() {
-    bool isReseau = _selectedSecours == 'Réseau';
-    bool isGroupe =
-        _selectedSecours == 'Groupe' || _selectedSecours == 'Réseau + groupe';
-
-    final isLithium = _selectedTechno.contains('LiFePO4');
-    final courantMin = isLithium ? '0,5' : '0,2';
-    final technoText = isLithium ? 'LiFePO4' : 'Plomb';
-
-    return Card(
-      color: Colors.blue.shade50,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: Colors.blue.shade200),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.blue.shade700),
-                const SizedBox(width: 8),
-                Text(
-                  'Recommandations techniques (Hybride)',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.blue.shade800),
-                ),
-              ],
+  Widget _buildTabItem(int index, String title, IconData icon) {
+    final isSelected = _activeTabIndex == index;
+    return InkWell(
+      onTap: () => setState(() => _activeTabIndex = index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: isSelected ? const Color(0xFF00C853) : Colors.transparent,
+              width: 3,
             ),
-            const SizedBox(height: 12),
-            if (isReseau || _selectedSecours == 'Réseau + groupe') ...[
-              Text(
-                'Pour un hybride réseau + batterie : le courant de charge de l\'onduleur-chargeur doit être ≥ $courantMin × C_batterie (pour les batteries $technoText).',
-                style: const TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (isGroupe) ...[
-              Text(
-                'Pour un hybride avec groupe : le groupe doit pouvoir fournir à la fois la puissance des charges ET le courant de charge de la batterie. La règle du §11.1 est : P_gen ≥ 1,25 × (P_charges + P_charge batterie).',
-                style: const TextStyle(fontSize: 13),
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildInfoAutonomeCard() {
-    final isLithium = _selectedTechno.contains('LiFePO4');
-    final autonomieConseillee = isLithium ? '1–2 jours' : '2–3 jours';
-
-    // CORRECTION ICI : Ajout de la variable technoText
-    final technoText = isLithium ? 'LiFePO4' : 'Plomb';
-
-    return Card(
-      color: Colors.orange.shade50,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: Colors.orange.shade200),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Row(
-              children: [
-                Icon(Icons.wb_sunny_outlined, color: Colors.orange.shade800),
-                const SizedBox(width: 8),
-                Text(
-                  'Recommandations techniques (Autonome)',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.orange.shade900),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+            Icon(icon,
+                color: isSelected ? const Color(0xFF00C853) : Colors.grey,
+                size: 20),
+            const SizedBox(width: 8),
             Text(
-              'Pour un autonome sans secours : l\'autonomie doit être augmentée ($autonomieConseillee en $technoText) pour pallier les jours sans soleil.',
-              style: const TextStyle(fontSize: 13),
+              title,
+              style: TextStyle(
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                color: isSelected ? const Color(0xFF00C853) : Colors.grey,
+                fontSize: 14,
+              ),
             ),
           ],
         ),
@@ -1177,76 +808,388 @@ class _SaisiePageState extends State<SaisiePage> {
     );
   }
 
-  // ==================== WIDGETS UTILITAIRES ====================
+  Widget _buildActiveTabContent() {
+    switch (_activeTabIndex) {
+      case 0:
+        return _buildSectionProjet();
+      case 1:
+        return _buildSectionSite();
+      case 2:
+        return _buildSectionComposants();
+      case 3:
+        return _buildSectionCables();
+      default:
+        return _buildSectionProjet();
+    }
+  }
 
-  Widget _buildResponsiveRow(List<Widget> children) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth > 800) {
-          return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: children
-                  .map((e) => Expanded(
-                      child: Padding(
-                          padding: const EdgeInsets.only(right: 15), child: e)))
-                  .toList());
-        } else {
-          return Column(
-              children: children
-                  .map((e) => Padding(
-                      padding: const EdgeInsets.only(bottom: 15), child: e))
-                  .toList());
-        }
-      },
+  // ============================================================
+  // WIDGETS DES SECTIONS (SANS CARD, CAR DÉJÀ DANS LE CONTENEUR BLANC)
+  // ============================================================
+
+  Widget _buildSectionProjet() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildTextField('Nom du client / projet', _nomProjetController),
+        const SizedBox(height: 16),
+        _buildDropdown('Site (Ville)', _villesList, _selectedVille, (val) {
+          setState(() => _selectedVille = val);
+          if (val != null) _chargerDonneesVilleDepuisHive(val);
+        }),
+        const SizedBox(height: 16),
+        _buildDropdown('Type de système', _typesSysteme, _selectedTypeSysteme,
+            (val) {
+          setState(() {
+            _selectedTypeSysteme = val!;
+            if (_selectedTypeSysteme == 'Autonome') _selectedSecours = 'Aucun';
+          });
+        }),
+        const SizedBox(height: 16),
+        _buildDropdown(
+            'Secours (si hybride)',
+            _selectedTypeSysteme == 'Autonome' ? ['Aucun'] : _secoursList,
+            _selectedSecours,
+            (val) => setState(() => _selectedSecours = val!)),
+        const SizedBox(height: 16),
+        _buildDropdown('Technologie de batterie', _technoBatterie,
+            _selectedTechno, (val) => setState(() => _selectedTechno = val!)),
+        const SizedBox(height: 16),
+        _buildTextField('Marge de croissance des besoins (%)', _margeController,
+            suffixText: 'Conseillé 10-25 %'),
+        const SizedBox(height: 16),
+        _buildTextField('Facteur de simultanéité des charges',
+            _facteurSimultaneiteController,
+            suffixText: '0,5–0,9 ; 1 = tout allumé'),
+        const SizedBox(height: 24),
+        // ✅ Bouton de validation dans l'onglet
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00C853),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _sauvegarderEtCalculer,
+            icon: const Icon(Icons.calculate, size: 24),
+            label: const Text('Enregistrer & Calculer',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildSectionCard({
-    required IconData icon,
-    required String title,
-    required List<Widget> children,
-  }) {
-    return Card(
-      elevation: 4,
-      shadowColor: Colors.black12,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildSectionSite() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(children: [
-              Icon(icon, color: const Color(0xFF00C853), size: 24),
-              const SizedBox(width: 10),
-              Text(title,
-                  style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1E3A5F)))
-            ]),
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 15),
-                child: Divider(thickness: 1)),
-            ...children,
+            Expanded(
+              child: _buildDropdown('Site (Ville)', _villesList, _selectedVille,
+                  (val) {
+                setState(() => _selectedVille = val);
+                if (val != null) _chargerDonneesVilleDepuisHive(val);
+              }),
+            ),
+            const SizedBox(width: 10),
+            IconButton(
+              onPressed: _ouvrirDialogueNouvelleVille,
+              icon: const Icon(Icons.add_circle,
+                  color: Color(0xFF1E3A5F), size: 32),
+              tooltip: 'Ajouter un nouveau lieu',
+            ),
           ],
         ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E3A5F),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _isLoadingApi
+                ? null
+                : () {
+                    if (_selectedVille != null) {
+                      final lat =
+                          double.tryParse(_latitudeController.text) ?? -2.95;
+                      final lon =
+                          double.tryParse(_longitudeController.text) ?? 25.92;
+                      _chargerDonneesApi(_selectedVille!, lat, lon);
+                    }
+                  },
+            icon: _isLoadingApi
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.cloud_download),
+            label: const Text('Actualiser les données météo (API)'),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _buildTextField('PSH Défavorable (h/j)', _pshDefavorableController),
+        const SizedBox(height: 16),
+        _buildTextField('PSH Moyen annuel (h/j)', _pshMoyenController),
+        const SizedBox(height: 16),
+        _buildTextField('Température Max (°C)', _tempMaxController),
+        const SizedBox(height: 16),
+        _buildTextField('Température Min (°C)', _tempMinController),
+        const SizedBox(height: 16),
+        _buildTextField('Latitude (°)', _latitudeController),
+        const SizedBox(height: 16),
+        _buildTextField('Longitude (°)', _longitudeController),
+        const SizedBox(height: 16),
+        _buildTextField('Altitude (m)', _altitudeController),
+        const SizedBox(height: 16),
+        _buildTextField('Performance Ratio (PR)', _performanceRatioController,
+            suffixText: '0,62–0,72'),
+        const SizedBox(height: 16),
+        _buildTextField('Jours d\'autonomie', _autonomieController,
+            suffixText: 'ex: 1,00 j'),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00C853),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _sauvegarderEtCalculer,
+            icon: const Icon(Icons.calculate, size: 24),
+            label: const Text('Enregistrer & Calculer',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionComposants() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () {
+              _chargerComposantsCatalogue();
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Liste des composants rafraîchie !')));
+            },
+            icon: const Icon(Icons.refresh, color: Colors.blue),
+            label: const Text('Rafraîchir le catalogue',
+                style: TextStyle(color: Colors.blue)),
+          ),
+        ),
+        _buildDropdown('Module PV', _modulesPvList, _selectedModulePv, (val) {
+          setState(() {
+            _selectedModulePv = val!;
+            if (val != 'Auto') {
+              final catalogue = _box.get('catalogue', defaultValue: []);
+              final trouve = catalogue.firstWhere((e) => e['nom'] == val,
+                  orElse: () => <String, dynamic>{});
+              _moduleSelectionneDetails = trouve.isEmpty ? null : trouve;
+            } else {
+              _moduleSelectionneDetails = null;
+            }
+          });
+        }),
+        const SizedBox(height: 16),
+        _buildDropdown('Unité de batterie', _batteriesList, _selectedBatterie,
+            (val) {
+          setState(() {
+            _selectedBatterie = val!;
+            if (val != 'Auto') {
+              final catalogue = _box.get('catalogue', defaultValue: []);
+              final trouve = catalogue.firstWhere((e) => e['nom'] == val,
+                  orElse: () => <String, dynamic>{});
+              _batterieSelectionneeDetails = trouve.isEmpty ? null : trouve;
+            } else {
+              _batterieSelectionneeDetails = null;
+            }
+          });
+        }),
+        if (_moduleSelectionneDetails != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: Colors.blue.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.blue.shade200)),
+            child: Text(
+                'Détails du panneau : Voc ${_moduleSelectionneDetails!['voc']} V • Vmp ${_moduleSelectionneDetails!['vmp']} V • Isc ${_moduleSelectionneDetails!['isc']} A',
+                style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.blue.shade900,
+                    fontWeight: FontWeight.w500)),
+          ),
+        ],
+        const SizedBox(height: 16),
+        _buildDropdown('Onduleur-chargeur', _onduleursList, _selectedOnduleur,
+            (val) {
+          setState(() {
+            _selectedOnduleur = val!;
+            if (val != 'Auto') {
+              final catalogue = _box.get('catalogue', defaultValue: []);
+              final trouve = catalogue.firstWhere((e) => e['nom'] == val,
+                  orElse: () => <String, dynamic>{});
+              _onduleurSelectionneDetails = trouve.isEmpty ? null : trouve;
+            } else {
+              _onduleurSelectionneDetails = null;
+            }
+          });
+        }),
+        const SizedBox(height: 16),
+        _buildDropdown('Régulateur MPPT', _regulateursList, _selectedRegulateur,
+            (val) {
+          setState(() {
+            _selectedRegulateur = val!;
+            if (val != 'Auto') {
+              final catalogue = _box.get('catalogue', defaultValue: []);
+              final trouve = catalogue.firstWhere((e) => e['nom'] == val,
+                  orElse: () => <String, dynamic>{});
+              _regulateurSelectionneDetails = trouve.isEmpty ? null : trouve;
+            } else {
+              _regulateurSelectionneDetails = null;
+            }
+          });
+        }),
+        const SizedBox(height: 16),
+        _buildDropdown(
+            'Tension du bus batterie (V)',
+            _tensionBusList,
+            _selectedTensionBus,
+            (val) => setState(() => _selectedTensionBus = val!)),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00C853),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _sauvegarderEtCalculer,
+            icon: const Icon(Icons.calculate, size: 24),
+            label: const Text('Enregistrer & Calculer',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionCables() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildTextField(
+            'Longueur string PV → régulateur', _longueurPvController,
+            suffixText: 'Guide : chute ≤ 1,5 %'),
+        const SizedBox(height: 16),
+        _buildTextField(
+            'Longueur batterie ↔ onduleur', _longueurBatterieController,
+            suffixText: 'Le plus court possible'),
+        const SizedBox(height: 16),
+        _buildTextField(
+            'Longueur AC onduleur → tableau', _longueurAcController),
+        const SizedBox(height: 24),
+        // ✅ Informations techniques
+        if (_selectedTypeSysteme == 'Hybride')
+          _buildInfoCard()
+        else if (_selectedTypeSysteme == 'Autonome')
+          _buildInfoAutonomeCard(),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00C853),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _sauvegarderEtCalculer,
+            icon: const Icon(Icons.calculate, size: 24),
+            label: const Text('Enregistrer & Calculer',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // WIDGETS DE PIED DE PAGE (Images)
+  // ============================================================
+
+  Widget _buildFooterItem(String imagePath, String title, String subtitle) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.black12),
+      ),
+      child: Row(
+        children: [
+          Image.asset(imagePath, height: 60, fit: BoxFit.contain),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, color: Color(0xFF1E3A5F))),
+                const SizedBox(height: 4),
+                Text(subtitle,
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.black54)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  // ============================================================
+  // WIDGETS UTILITAIRES (CHAMPS DE SAISIE)
+  // ============================================================
 
   Widget _buildTextField(String label, TextEditingController controller,
       {String? suffixText}) {
     return TextField(
       controller: controller,
       decoration: InputDecoration(
-          labelText: label,
-          suffixText: suffixText,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          labelStyle: const TextStyle(color: Colors.black54)),
+        labelText: label,
+        suffixText: suffixText,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        labelStyle: const TextStyle(color: Colors.black54),
+      ),
     );
   }
 
@@ -1259,19 +1202,100 @@ class _SaisiePageState extends State<SaisiePage> {
       value: safeValue,
       isExpanded: true,
       decoration: InputDecoration(
-          labelText: label,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-          labelStyle: const TextStyle(color: Colors.black54)),
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        labelStyle: const TextStyle(color: Colors.black54),
+      ),
       items: items
           .map((value) => DropdownMenuItem(
               value: value,
               child: Text(value, overflow: TextOverflow.ellipsis)))
           .toList(),
       onChanged: onChanged,
+    );
+  }
+
+  Widget _buildInfoCard() {
+    bool isReseau = _selectedSecours == 'Réseau';
+    bool isGroupe =
+        _selectedSecours == 'Groupe' || _selectedSecours == 'Réseau + groupe';
+    final isLithium = _selectedTechno.contains('LiFePO4');
+    final courantMin = isLithium ? '0,5' : '0,2';
+    final technoText = isLithium ? 'LiFePO4' : 'Plomb';
+
+    return Card(
+      color: Colors.blue.shade50,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: Colors.blue.shade200)),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.info_outline, color: Colors.blue.shade700),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text('Recommandations techniques (Hybride)',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue.shade800)))
+            ]),
+            const SizedBox(height: 12),
+            if (isReseau || _selectedSecours == 'Réseau + groupe') ...[
+              Text(
+                  'Pour un hybride réseau + batterie : le courant de charge de l\'onduleur-chargeur doit être ≥ $courantMin × C_batterie (pour les batteries $technoText).',
+                  style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 8)
+            ],
+            if (isGroupe) ...[
+              Text(
+                  'Pour un hybride avec groupe : le groupe doit pouvoir fournir à la fois la puissance des charges ET le courant de charge de la batterie. La règle du §11.1 est : P_gen ≥ 1,25 × (P_charges + P_charge batterie).',
+                  style: const TextStyle(fontSize: 13))
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoAutonomeCard() {
+    final isLithium = _selectedTechno.contains('LiFePO4');
+    final autonomieConseillee = isLithium ? '1–2 jours' : '2–3 jours';
+    final technoText = isLithium ? 'LiFePO4' : 'Plomb';
+
+    return Card(
+      color: Colors.orange.shade50,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: Colors.orange.shade200)),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.wb_sunny_outlined, color: Colors.orange.shade800),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text('Recommandations techniques (Autonome)',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.orange.shade900)))
+            ]),
+            const SizedBox(height: 12),
+            Text(
+                'Pour un autonome sans secours : l\'autonomie doit être augmentée ($autonomieConseillee en $technoText) pour pallier les jours sans soleil.',
+                style: const TextStyle(fontSize: 13)),
+          ],
+        ),
+      ),
     );
   }
 }

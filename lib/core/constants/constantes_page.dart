@@ -696,35 +696,39 @@ class _ConstantesPageState extends State<ConstantesPage> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(32.0),
+      padding: const EdgeInsets.all(16.0), // ✅ Réduit pour mobile
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // En-tête
+          // ✅ En-tête adaptatif
           Row(
             children: const [
-              Icon(Icons.tune, size: 40, color: Color(0xFF1E3A5F)),
-              SizedBox(width: 15),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Constantes et Coefficients',
-                      style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E3A5F))),
-                  Text('Valeurs de référence — modifiables et sauvegardées',
-                      style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.black54,
-                          fontStyle: FontStyle.italic)),
-                ],
+              Icon(Icons.tune, size: 32, color: Color(0xFF1E3A5F)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Constantes et Coefficients',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E3A5F))),
+                    Text('Valeurs de référence — modifiables et sauvegardées',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.black54,
+                            fontStyle: FontStyle.italic)),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
-          // Filtre par catégorie
+          // ✅ Filtre par catégorie adaptatif
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             decoration: BoxDecoration(
@@ -745,9 +749,9 @@ class _ConstantesPageState extends State<ConstantesPage> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
-          // Tableau
+          // ✅ Tableau avec défilement horizontal
           Expanded(
             child: Card(
               elevation: 4,
@@ -760,70 +764,66 @@ class _ConstantesPageState extends State<ConstantesPage> {
                     ? const Center(child: Text('Aucune constante.'))
                     : SingleChildScrollView(
                         scrollDirection: Axis.vertical,
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              horizontalMargin: 20,
-                              columnSpacing: 30,
-                              headingRowColor: WidgetStateProperty.all(
-                                  const Color(0xFF2C3E50)),
-                              headingTextStyle: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13),
-                              columns: const [
-                                DataColumn(label: Text('Catégorie')),
-                                DataColumn(label: Text('Paramètre')),
-                                DataColumn(label: Text('Valeur')),
-                                DataColumn(label: Text('Unité')),
-                                DataColumn(label: Text('Source')),
-                                DataColumn(label: Text('Action')),
-                              ],
-                              rows: List<DataRow>.generate(
-                                _constantesFiltrees.length,
-                                (index) {
-                                  final item = _constantesFiltrees[index];
-                                  final originalIndex =
-                                      _constantes.indexOf(item);
-                                  return DataRow(
-                                    color:
-                                        WidgetStateProperty.resolveWith<Color?>(
-                                            (states) => index % 2 == 0
-                                                ? Colors.white
-                                                : const Color(0xFFF8F9FA)),
-                                    cells: [
-                                      DataCell(Text(item['categorie'],
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.black54))),
-                                      DataCell(Text(item['nom'],
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w500))),
-                                      DataCell(Text(item['valeur'].toString(),
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF1E3A5F)))),
-                                      DataCell(Text(item['unite'])),
-                                      DataCell(SizedBox(
-                                          width: 200,
-                                          child: Text(item['source'] ?? '',
-                                              style: const TextStyle(
-                                                  fontSize: 11,
-                                                  fontStyle: FontStyle.italic,
-                                                  color: Colors.black54)))),
-                                      DataCell(IconButton(
-                                        icon: const Icon(Icons.edit,
-                                            color: Colors.blue),
-                                        onPressed: () =>
-                                            _ouvrirDialogueModification(
-                                                originalIndex),
-                                      )),
-                                    ],
-                                  );
-                                },
-                              ),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            horizontalMargin: 10,
+                            columnSpacing: 20,
+                            headingRowColor: WidgetStateProperty.all(
+                                const Color(0xFF2C3E50)),
+                            headingTextStyle: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13),
+                            columns: const [
+                              DataColumn(label: Text('Catégorie')),
+                              DataColumn(label: Text('Paramètre')),
+                              DataColumn(label: Text('Valeur')),
+                              DataColumn(label: Text('Unité')),
+                              DataColumn(label: Text('Source')),
+                              DataColumn(label: Text('Action')),
+                            ],
+                            rows: List<DataRow>.generate(
+                              _constantesFiltrees.length,
+                              (index) {
+                                final item = _constantesFiltrees[index];
+                                final originalIndex = _constantes.indexOf(item);
+                                return DataRow(
+                                  color:
+                                      WidgetStateProperty.resolveWith<Color?>(
+                                          (states) => index % 2 == 0
+                                              ? Colors.white
+                                              : const Color(0xFFF8F9FA)),
+                                  cells: [
+                                    DataCell(Text(item['categorie'],
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.black54))),
+                                    DataCell(Text(item['nom'],
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w500))),
+                                    DataCell(Text(item['valeur'].toString(),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF1E3A5F)))),
+                                    DataCell(Text(item['unite'])),
+                                    DataCell(SizedBox(
+                                        width: 200,
+                                        child: Text(item['source'] ?? '',
+                                            style: const TextStyle(
+                                                fontSize: 11,
+                                                fontStyle: FontStyle.italic,
+                                                color: Colors.black54)))),
+                                    DataCell(IconButton(
+                                      icon: const Icon(Icons.edit,
+                                          color: Colors.blue),
+                                      onPressed: () =>
+                                          _ouvrirDialogueModification(
+                                              originalIndex),
+                                    )),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ),

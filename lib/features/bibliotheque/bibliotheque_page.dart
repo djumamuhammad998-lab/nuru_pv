@@ -90,49 +90,52 @@ class _BibliothequePageState extends State<BibliothequePage> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(32.0),
+      padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ✅ En-tête adaptatif
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.library_books, size: 40, color: Color(0xFF1E3A5F)),
-                  SizedBox(width: 15),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Bibliothèque d\'appareils',
-                          style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E3A5F))),
-                      Text('Ajoutez ou supprimez des appareils de votre liste.',
-                          style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.black54,
-                              fontStyle: FontStyle.italic)),
-                    ],
-                  ),
-                ],
+              Expanded(
+                child: Row(
+                  children: const [
+                    Icon(Icons.library_books,
+                        size: 32, color: Color(0xFF1E3A5F)),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Bibliothèque d\'appareils',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E3A5F))),
+                          Text('Ajoutez ou supprimez des appareils.',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.black54,
+                                  fontStyle: FontStyle.italic)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              ElevatedButton.icon(
+              // ✅ Bouton réduit pour mobile
+              IconButton(
                 onPressed: _ajouterAppareil,
-                icon: const Icon(Icons.add),
-                label: const Text('Ajouter un appareil'),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00C853),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 16),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8))),
+                icon: const Icon(Icons.add_circle,
+                    color: Color(0xFF00C853), size: 32),
+                tooltip: 'Ajouter un appareil',
               ),
             ],
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
           Expanded(
             child: Card(
               elevation: 4,
@@ -141,23 +144,24 @@ class _BibliothequePageState extends State<BibliothequePage> {
                   borderRadius: BorderRadius.circular(12)),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
+                // ✅ CORRECTION : Défilement vertical ET horizontal
                 child: SingleChildScrollView(
                   scrollDirection: Axis.vertical,
-                  child: SizedBox(
-                    width: double.infinity,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     child: DataTable(
-                      horizontalMargin: 20,
-                      columnSpacing: 30,
+                      horizontalMargin: 10,
+                      columnSpacing: 20,
                       headingRowColor:
                           WidgetStateProperty.all(const Color(0xFF2C3E50)),
                       headingTextStyle: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
-                          fontSize: 14),
+                          fontSize: 13),
                       columns: const [
                         DataColumn(label: Text('N°')),
                         DataColumn(label: Text('Appareil')),
-                        DataColumn(label: Text('Puissance (W)')),
+                        DataColumn(label: Text('Puiss. (W)')),
                         DataColumn(label: Text('Catégorie')),
                         DataColumn(label: Text('Action')),
                       ],
@@ -176,17 +180,17 @@ class _BibliothequePageState extends State<BibliothequePage> {
                             DataCell(Text('${app['puissance']}')),
                             DataCell(Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                  color: Colors.blue.withValues(alpha: 0.1),
+                                  color: Colors.blue.withOpacity(0.1),
                                   borderRadius: BorderRadius.circular(4)),
                               child: Text(app['categorie'],
                                   style: const TextStyle(
-                                      color: Colors.blue, fontSize: 12)),
+                                      color: Colors.blue, fontSize: 11)),
                             )),
                             DataCell(IconButton(
-                                icon:
-                                    const Icon(Icons.delete, color: Colors.red),
+                                icon: const Icon(Icons.delete,
+                                    color: Colors.red, size: 20),
                                 onPressed: () => _supprimerAppareil(index))),
                           ],
                         );

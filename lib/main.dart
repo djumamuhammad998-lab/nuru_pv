@@ -224,7 +224,7 @@ class NuruPvApp extends StatelessWidget {
 }
 
 // ============================================================
-// LAYOUT PRINCIPAL : SIDEBAR + CONTENU
+// LAYOUT PRINCIPAL : SIDEBAR (PC) / DRAWER (MOBILE) + CONTENU
 // ============================================================
 class MainLayout extends StatefulWidget {
   const MainLayout({super.key});
@@ -248,99 +248,199 @@ class _MainLayoutState extends State<MainLayout> {
     ConstantesPage(),
   ];
 
+  final List<String> _menuTitles = const [
+    'Tableau de bord',
+    'Mode d\'emploi',
+    'Saisie',
+    'Charges',
+    'Bibliothèque',
+    'Résultats',
+    'Villes',
+    'Catalogue',
+    'Constantes',
+  ];
+
+  final List<IconData> _menuIcons = const [
+    Icons.dashboard,
+    Icons.menu_book,
+    Icons.edit_document,
+    Icons.list_alt,
+    Icons.library_books,
+    Icons.analytics,
+    Icons.location_city,
+    Icons.shopping_cart,
+    Icons.tune,
+  ];
+
   final PageStorageBucket _bucket = PageStorageBucket();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Row(
-        children: [
-          // ==========================================
-          // SIDEBAR (MENU LATÉRAL)
-          // ==========================================
-          Container(
-            width: 260,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF1E3A5F), Color(0xFF2C3E50)],
-              ),
+    // ✅ LayoutBuilder permet d'adapter l'affichage à la taille de l'écran
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 800;
+
+        // ==========================================
+        // AFFICHAGE MOBILE (Android)
+        // ==========================================
+        if (isMobile) {
+          return Scaffold(
+            appBar: AppBar(
+              backgroundColor: const Color(0xFF1E3A5F),
+              title: Text(_menuTitles[_selectedIndex]),
+              foregroundColor: Colors.white,
             ),
-            child: Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 30.0, horizontal: 20),
-                  child: Row(
-                    children: [
-                      Icon(Icons.solar_power,
-                          color: Color(0xFF00C853), size: 36),
-                      SizedBox(width: 12),
-                      Text(
-                        'NURU PV',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(color: Colors.white24, thickness: 1),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+            drawer: Drawer(
+              child: Container(
+                color: const Color(0xFF1E3A5F), // Fond bleu foncé pour le menu
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    const DrawerHeader(
+                      decoration: BoxDecoration(color: Color(0xFF2C3E50)),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          _buildSidebarItem(
-                              0, 'Tableau de bord', Icons.dashboard),
-                          _buildSidebarItem(
-                              1, 'Mode d\'emploi', Icons.menu_book),
-                          _buildSidebarItem(2, 'Saisie', Icons.edit_document),
-                          _buildSidebarItem(3, 'Charges', Icons.list_alt),
-                          _buildSidebarItem(
-                              4, 'Bibliothèque', Icons.library_books),
-                          _buildSidebarItem(5, 'Résultats', Icons.analytics),
-                          _buildSidebarItem(6, 'Villes', Icons.location_city),
-                          _buildSidebarItem(
-                              7, 'Catalogue', Icons.shopping_cart),
-                          _buildSidebarItem(8, 'Constantes', Icons.tune),
+                          Icon(Icons.solar_power,
+                              color: Color(0xFF00C853), size: 40),
+                          SizedBox(height: 10),
+                          Text(
+                            'NURU PV',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold),
+                          ),
                         ],
                       ),
                     ),
-                  ),
+                    ...List.generate(_pages.length, (index) {
+                      final isSelected = _selectedIndex == index;
+                      return ListTile(
+                        leading: Icon(_menuIcons[index],
+                            color: isSelected
+                                ? const Color(0xFF00C853)
+                                : Colors.white60),
+                        title: Text(
+                          _menuTitles[index],
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.white60,
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                        tileColor: isSelected
+                            ? const Color(0xFF00C853).withOpacity(0.15)
+                            : Colors.transparent,
+                        onTap: () {
+                          setState(() {
+                            _selectedIndex = index;
+                          });
+                          Navigator.pop(context); // Ferme le menu
+                        },
+                      );
+                    }),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Text(
-                    'Version 1.0.0',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.4),
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-
-          // ==========================================
-          // CONTENU DE LA PAGE
-          // ==========================================
-          Expanded(
-            child: Container(
-              color: const Color(0xFFF5F6F8),
+            // ✅ SafeArea évite que le contenu passe sous la barre d'état ou de navigation
+            body: SafeArea(
               child: PageStorage(
                 bucket: _bucket,
                 child: _pages[_selectedIndex],
               ),
             ),
+          );
+        }
+
+        // ==========================================
+        // AFFICHAGE DESKTOP (Windows)
+        // ==========================================
+        return Scaffold(
+          body: Row(
+            children: [
+              // ==========================================
+              // SIDEBAR (MENU LATÉRAL)
+              // ==========================================
+              Container(
+                width: 260,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF1E3A5F), Color(0xFF2C3E50)],
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    const Padding(
+                      padding:
+                          EdgeInsets.symmetric(vertical: 30.0, horizontal: 20),
+                      child: Row(
+                        children: [
+                          Icon(Icons.solar_power,
+                              color: Color(0xFF00C853), size: 36),
+                          SizedBox(width: 12),
+                          Text(
+                            'NURU PV',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(color: Colors.white24, thickness: 1),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Column(
+                            children: List.generate(_pages.length, (index) {
+                              return _buildSidebarItem(
+                                  index, _menuTitles[index], _menuIcons[index]);
+                            }),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(20.0),
+                      child: Text(
+                        'Version 1.0.0',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.4),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ==========================================
+              // CONTENU DE LA PAGE
+              // ==========================================
+              Expanded(
+                child: Container(
+                  color: const Color(0xFFF5F6F8),
+                  child: PageStorage(
+                    bucket: _bucket,
+                    child: _pages[_selectedIndex],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

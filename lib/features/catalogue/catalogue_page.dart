@@ -22,12 +22,9 @@ class _CataloguePageState extends State<CataloguePage> {
     _chargerCatalogue();
   }
 
-  // ✅ CORRECTION : On ne réinitialise que si la liste est VRAIMENT vide
-  // ET que le catalogue n'a jamais été initialisé (clé absente).
   void _chargerCatalogue() {
     final data = _box.get('catalogue', defaultValue: null);
     if (data == null || (data is List && data.isEmpty)) {
-      // Seulement si la clé n'existe pas du tout ou si elle est vide pour la première fois
       if (!_box.containsKey('catalogue')) {
         _reinitialiserCatalogueBase();
       } else {
@@ -38,12 +35,8 @@ class _CataloguePageState extends State<CataloguePage> {
     }
   }
 
-  // --- FONCTION POUR RÉINITIALISER LA BASE DU CATALOGUE ---
   void _reinitialiserCatalogueBase() {
     final demoData = [
-      // ==========================================
-      // A. MODULES PV
-      // ==========================================
       {
         'categorie': 'Panneaux solaires',
         'nom': '30 Wc – 12 V (Petit kit)',
@@ -224,10 +217,6 @@ class _CataloguePageState extends State<CataloguePage> {
         'specs': '600 Wc • Voc 52.3 V • Vmp 43.5 V',
         'prix': '—'
       },
-
-      // ==========================================
-      // B. BATTERIES
-      // ==========================================
       {
         'categorie': 'Batteries',
         'nom': 'LiFePO4 12.8 V – 50 Ah',
@@ -408,10 +397,6 @@ class _CataloguePageState extends State<CataloguePage> {
         'specs': '12 V • 100 Ah • Sodium-Ion',
         'prix': '—'
       },
-
-      // ==========================================
-      // C. ONDULEURS
-      // ==========================================
       {
         'categorie': 'Onduleurs',
         'nom': 'Onduleur 12 V – 300 W',
@@ -522,10 +507,6 @@ class _CataloguePageState extends State<CataloguePage> {
         'specs': '48 V • 8000 VA • MPPT 120A',
         'prix': '—'
       },
-
-      // ==========================================
-      // D. RÉGULATEURS MPPT
-      // ==========================================
       {
         'categorie': 'Régulateurs',
         'nom': 'MPPT 75/15',
@@ -651,7 +632,6 @@ class _CataloguePageState extends State<CataloguePage> {
     }).toList();
   }
 
-  // --- DIALOGUE POUR AJOUTER UN ÉQUIPEMENT PERSONNALISÉ ---
   void _ouvrirDialogueAjout() {
     String categorie = 'Panneaux solaires';
     final nomController = TextEditingController();
@@ -659,11 +639,9 @@ class _CataloguePageState extends State<CataloguePage> {
     final param1Controller = TextEditingController();
     final param2Controller = TextEditingController();
     final param3Controller = TextEditingController();
-    // ✅ NOUVEAUX CONTRÔLEURS POUR LE TFE
     final iscController = TextEditingController();
     final impController = TextEditingController();
     final surfaceController = TextEditingController();
-
     final coefVocController = TextEditingController(text: '-0.28');
     final coefVmpController = TextEditingController(text: '-0.37');
     final coefPmaxController = TextEditingController(text: '-0.35');
@@ -826,15 +804,12 @@ class _CataloguePageState extends State<CataloguePage> {
                           double.tryParse(param1Controller.text) ?? 0.0;
                       nouvelEquipement['vmp'] =
                           double.tryParse(param2Controller.text) ?? 0.0;
-
-                      // ✅ ON PREND LES VRAIES VALEURS SAISIES
                       nouvelEquipement['isc'] =
                           double.tryParse(iscController.text) ?? 0.0;
                       nouvelEquipement['imp'] =
                           double.tryParse(impController.text) ?? 0.0;
                       nouvelEquipement['surface'] =
                           double.tryParse(surfaceController.text) ?? 1.95;
-
                       nouvelEquipement['longueur'] = 1.956;
                       nouvelEquipement['noct'] = 45.0;
                       nouvelEquipement['coefTempPmax'] =
@@ -893,7 +868,6 @@ class _CataloguePageState extends State<CataloguePage> {
     );
   }
 
-  // --- ✅ DIALOGUE POUR MODIFIER UN ÉQUIPEMENT EXISTANT ---
   void _ouvrirDialogueModification(Map<String, dynamic> equipement) {
     String categorie = equipement['categorie'] ?? 'Panneaux solaires';
     final nomController =
@@ -925,7 +899,6 @@ class _CataloguePageState extends State<CataloguePage> {
     final param2Controller = TextEditingController(text: val2);
     final param3Controller = TextEditingController(text: val3);
 
-    // ✅ CONTRÔLEURS DE MODIFICATION POUR LES NOUVEAUX CHAMPS
     final iscController =
         TextEditingController(text: (equipement['isc'] ?? '').toString());
     final impController =
@@ -1086,15 +1059,12 @@ class _CataloguePageState extends State<CataloguePage> {
                           double.tryParse(param1Controller.text) ?? 0.0;
                       equipementModifie['vmp'] =
                           double.tryParse(param2Controller.text) ?? 0.0;
-
-                      // ✅ VALEURS SAISIES
                       equipementModifie['isc'] =
                           double.tryParse(iscController.text) ?? 0.0;
                       equipementModifie['imp'] =
                           double.tryParse(impController.text) ?? 0.0;
                       equipementModifie['surface'] =
                           double.tryParse(surfaceController.text) ?? 1.95;
-
                       equipementModifie['longueur'] =
                           equipement['longueur'] ?? 1.72;
                       equipementModifie['noct'] = equipement['noct'] ?? 45.0;
@@ -1167,140 +1137,151 @@ class _CataloguePageState extends State<CataloguePage> {
   Widget build(BuildContext context) {
     return Container(
       color: const Color(0xFFF5F6F8),
-      padding: const EdgeInsets.all(32.0),
+      padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ✅ En-tête avec les tailles originales
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.shopping_cart, size: 40, color: Color(0xFF1E3A5F)),
-                  SizedBox(width: 15),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Catalogue des équipements',
-                          style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E3A5F))),
-                      Text('Consultez, modifiez et ajoutez vos équipements.',
-                          style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.black54,
-                              fontStyle: FontStyle.italic)),
-                    ],
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Réinitialiser le catalogue ?'),
-                          content: const Text(
-                              'Cela supprimera vos ajouts manuels et remettra tous les composants de base.'),
-                          actions: [
-                            TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: const Text('Annuler')),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.red),
-                              onPressed: () {
-                                _reinitialiserCatalogueBase();
-                                Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content:
-                                            Text('Catalogue réinitialisé !')));
-                              },
-                              child: const Text('Réinitialiser',
-                                  style: TextStyle(color: Colors.white)),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.refresh, color: Colors.red),
-                    label: const Text('Réinitialiser',
-                        style: TextStyle(color: Colors.red)),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Colors.red),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 18),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
+              Expanded(
+                child: Row(
+                  children: const [
+                    Icon(Icons.shopping_cart,
+                        size: 40, color: Color(0xFF1E3A5F)),
+                    SizedBox(width: 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Catalogue des équipements',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E3A5F))),
+                          Text(
+                              'Consultez, modifiez et ajoutez vos équipements.',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.black54,
+                                  fontStyle: FontStyle.italic)),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 15),
-                  ElevatedButton.icon(
-                    onPressed: _ouvrirDialogueAjout,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Ajouter un équipement'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00C853),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 18),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 25),
+          const SizedBox(height: 16),
+          // ✅ Boutons adaptatifs
           Row(
             children: [
               Expanded(
-                flex: 2,
-                child: TextField(
-                  onChanged: (val) => setState(() => _recherche = val),
-                  decoration: InputDecoration(
-                    hintText: 'Rechercher un équipement ou une marque...',
-                    prefixIcon: const Icon(Icons.search),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide.none),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    showDialog(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Réinitialiser le catalogue ?'),
+                        content: const Text(
+                            'Cela supprimera vos ajouts manuels et remettra tous les composants de base.'),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Annuler')),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.red),
+                            onPressed: () {
+                              _reinitialiserCatalogueBase();
+                              Navigator.pop(ctx);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content:
+                                          Text('Catalogue réinitialisé !')));
+                            },
+                            child: const Text('Réinitialiser',
+                                style: TextStyle(color: Colors.white)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.refresh, color: Colors.red),
+                  label: const Text('Réinitialiser',
+                      style: TextStyle(color: Colors.red)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.red),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
               ),
-              const SizedBox(width: 20),
+              const SizedBox(width: 10),
               Expanded(
-                flex: 1,
-                child: DropdownButtonFormField<String>(
-                  value: _categorieFiltre,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide.none),
+                child: ElevatedButton.icon(
+                  onPressed: _ouvrirDialogueAjout,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Ajouter un équipement'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00C853),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
-                  items: _categories
-                      .map((cat) =>
-                          DropdownMenuItem(value: cat, child: Text(cat)))
-                      .toList(),
-                  onChanged: (val) =>
-                      setState(() => _categorieFiltre = val ?? 'Toutes'),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 25),
+          const SizedBox(height: 16),
+
+          // ✅ Recherche et filtre adaptatifs
+          Column(
+            children: [
+              TextField(
+                onChanged: (val) => setState(() => _recherche = val),
+                decoration: InputDecoration(
+                  hintText: 'Rechercher un équipement ou une marque...',
+                  prefixIcon: const Icon(Icons.search),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide.none),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: _categorieFiltre,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide.none),
+                ),
+                items: _categories
+                    .map(
+                        (cat) => DropdownMenuItem(value: cat, child: Text(cat)))
+                    .toList(),
+                onChanged: (val) =>
+                    setState(() => _categorieFiltre = val ?? 'Toutes'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // ✅ Tableau avec défilement horizontal
           Expanded(
             child: Card(
               elevation: 4,
@@ -1316,8 +1297,8 @@ class _CataloguePageState extends State<CataloguePage> {
                                 TextStyle(color: Colors.black54, fontSize: 16)))
                     : SingleChildScrollView(
                         scrollDirection: Axis.vertical,
-                        child: SizedBox(
-                          width: double.infinity,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
                           child: DataTable(
                             horizontalMargin: 20,
                             columnSpacing: 30,
@@ -1353,7 +1334,7 @@ class _CataloguePageState extends State<CataloguePage> {
                                             horizontal: 8, vertical: 4),
                                         decoration: BoxDecoration(
                                             color: const Color(0xFF00C853)
-                                                .withValues(alpha: 0.1),
+                                                .withOpacity(0.1),
                                             borderRadius:
                                                 BorderRadius.circular(4)),
                                         child: Text(item['categorie'],

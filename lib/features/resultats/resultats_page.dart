@@ -9,16 +9,13 @@ import '../../core/calculs/mppt_inverter_calc.dart';
 import '../../core/calculs/cable_protection_calc.dart';
 import '../../core/calculs/groupe_calculator.dart';
 import '../../core/services/pdf_service.dart';
-import '../../core/services/ai_service.dart'; // ✅ Import du service IA
+import '../../core/services/ai_service.dart';
 import '../../core/constants/calc_constants.dart';
 
-// ============================================================
-// CLASSE POUR LES OPTIMISATIONS
-// ============================================================
 class Optimisation {
   final String titre;
   final String description;
-  final String niveau; // 'info', 'warning', 'critical', 'ok'
+  final String niveau;
   final String? actionRecommandee;
 
   Optimisation({
@@ -39,7 +36,6 @@ class ResultatsPage extends StatefulWidget {
 class _ResultatsPageState extends State<ResultatsPage> {
   late Box _box;
 
-  // ✅ Variables pour l'IA
   String _explicationIA = "Générez une explication pour voir le résumé.";
   bool _isLoadingIA = false;
 
@@ -182,8 +178,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
   }
 
   bool _statutGlobalOk() {
-    if (resEnergie == null || resPv == null || resBatterie == null)
+    if (resEnergie == null || resPv == null || resBatterie == null) {
       return false;
+    }
     if (resMppt == null || resOnduleur == null) return false;
     return _chargesValides() &&
         _siteValide() &&
@@ -240,29 +237,32 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
     Map<String, dynamic>? meilleur;
     double meilleurScore = double.infinity;
+    int meilleurNb = 0;
 
     for (var p in panneaux) {
       double puissanceP = _safeDouble(p, 'puissance', 0);
       if (puissanceP <= 0) continue;
-
       int nombreNecessaire = (puissanceCible / puissanceP).ceil();
       if (nombreNecessaire < 1) nombreNecessaire = 1;
-
       double puissanceInstallee = nombreNecessaire * puissanceP;
       double ecartPuissance = puissanceInstallee - puissanceCible;
       double penaliteModules =
           nombreNecessaire > 20 ? (nombreNecessaire - 20) * 50 : 0;
-
       double score = ecartPuissance + penaliteModules;
-
       if (score < meilleurScore) {
         meilleurScore = score;
         meilleur = p;
+        meilleurNb = nombreNecessaire;
       }
     }
 
     if (meilleur == null) {
       throw Exception("PANNEAU_MANQUANT|${puissanceCible.toStringAsFixed(0)}");
+    }
+
+    if (meilleurNb > 50) {
+      throw Exception(
+          "PANNEAU_EXCESSIF|$meilleurNb|${puissanceCible.toStringAsFixed(0)}");
     }
     return meilleur;
   }
@@ -279,32 +279,38 @@ class _ResultatsPageState extends State<ResultatsPage> {
       return (ratio - ratio.roundToDouble()).abs() < 0.01;
     }).toList();
 
-    if (batteries.isEmpty)
+    if (batteries.isEmpty) {
       throw Exception(
           "BATTERIE_MANQUANTE|${capaciteCibleAh.toStringAsFixed(0)}");
+    }
 
     Map<String, dynamic>? meilleure;
     double meilleurEcart = double.infinity;
+    int meilleurNb = 0;
 
     for (var b in batteries) {
       double capaciteUnitaire = _safeDouble(b, 'capacite', 0);
       if (capaciteUnitaire <= 0) continue;
-
       int branchesNecessaires = (capaciteCibleAh / capaciteUnitaire).ceil();
       if (branchesNecessaires < 1) branchesNecessaires = 1;
-
       double capaciteInstallee = branchesNecessaires * capaciteUnitaire;
       double ecart = capaciteInstallee - capaciteCibleAh;
-
       if (ecart < meilleurEcart) {
         meilleurEcart = ecart;
         meilleure = b;
+        meilleurNb = branchesNecessaires;
       }
     }
 
-    if (meilleure == null)
+    if (meilleure == null) {
       throw Exception(
           "BATTERIE_MANQUANTE|${capaciteCibleAh.toStringAsFixed(0)}");
+    }
+
+    if (meilleurNb > 30) {
+      throw Exception(
+          "BATTERIE_EXCESSIVE|$meilleurNb|${capaciteCibleAh.toStringAsFixed(0)}");
+    }
     return meilleure;
   }
 
@@ -312,9 +318,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
       List<Map<String, dynamic>> catalogue, double courantCibleA) {
     final regulateurs =
         catalogue.where((e) => e['categorie'] == 'Régulateurs').toList();
-    if (regulateurs.isEmpty)
+    if (regulateurs.isEmpty) {
       throw Exception(
           "REGULATEUR_MANQUANT|${courantCibleA.toStringAsFixed(1)}");
+    }
 
     Map<String, dynamic>? meilleur;
     double meilleurEcart = double.infinity;
@@ -322,18 +329,17 @@ class _ResultatsPageState extends State<ResultatsPage> {
     for (var r in regulateurs) {
       double courantMax = _safeDouble(r, 'courant', 0);
       if (courantMax < courantCibleA) continue;
-
       double ecart = courantMax - courantCibleA;
-
       if (ecart < meilleurEcart) {
         meilleurEcart = ecart;
         meilleur = r;
       }
     }
 
-    if (meilleur == null)
+    if (meilleur == null) {
       throw Exception(
           "REGULATEUR_MANQUANT|${courantCibleA.toStringAsFixed(1)}");
+    }
     return meilleur;
   }
 
@@ -348,9 +354,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
       return vOnd > 0 && (ratio - ratio.roundToDouble()).abs() < 0.01;
     }).toList();
 
-    if (onduleurs.isEmpty)
+    if (onduleurs.isEmpty) {
       throw Exception(
           "ONDULEUR_MANQUANT|${puissanceCibleW.toStringAsFixed(0)}");
+    }
 
     Map<String, dynamic>? meilleur;
     double meilleurEcart = double.infinity;
@@ -358,18 +365,17 @@ class _ResultatsPageState extends State<ResultatsPage> {
     for (var o in onduleurs) {
       double puissanceMax = _safeDouble(o, 'puissance', 0);
       if (puissanceMax < puissanceCibleW) continue;
-
       double ecart = puissanceMax - puissanceCibleW;
-
       if (ecart < meilleurEcart) {
         meilleurEcart = ecart;
         meilleur = o;
       }
     }
 
-    if (meilleur == null)
+    if (meilleur == null) {
       throw Exception(
           "ONDULEUR_MANQUANT|${puissanceCibleW.toStringAsFixed(0)}");
+    }
     return meilleur;
   }
 
@@ -593,7 +599,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
             'Vérifiez que la puissance des charges est bien renseignée.',
       ));
     }
-    // 13. ✅ NOUVEAU : Limite technique du régulateur MPPT
+    // 13. Limite technique du régulateur MPPT
     if (resMppt != null && resMppt!.nombreMpptNecessaires > 4) {
       _optimisations.add(Optimisation(
         titre: 'Limite technique : Nombre élevé de régulateurs MPPT',
@@ -610,7 +616,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       ));
     }
 
-    // 14. ✅ NOUVEAU : Limite technique de la tension du bus (48V)
+    // 14. Limite technique de la tension du bus (48V)
     if (resPv != null &&
         resPv!.puissancePvInstallee > 30000 &&
         _tensionBus <= 48.0) {
@@ -639,8 +645,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
     try {
       final List<dynamic> chargesBrutes =
           _box.get('projet_charges', defaultValue: []);
-      if (chargesBrutes.isEmpty)
+      if (chargesBrutes.isEmpty) {
         throw Exception("Veuillez remplir la page Charges.");
+      }
 
       final List<LoadItem> charges = chargesBrutes.whereType<Map>().map((e) {
         double puissanceFinale =
@@ -664,11 +671,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
       final params = _safeReadMap('parametres') ?? {};
       final siteMap = _safeReadMap('site_actif') ?? {};
 
-      // ✅ NOUVEAU : On charge les constantes de Hive
       final constantes = CalcConstants.fromHive(_box);
 
-      if (siteMap.isEmpty)
+      if (siteMap.isEmpty) {
         throw Exception("Veuillez sélectionner une ville dans la page Saisie.");
+      }
 
       _site = SiteData(
         nom: siteMap['nom'] ?? 'Inconnu',
@@ -699,8 +706,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
           margeCroissance: _marge, facteurSimultaneite: _sim);
 
       final List<dynamic> catalogue = _box.get('catalogue', defaultValue: []);
-      if (catalogue.isEmpty)
+      if (catalogue.isEmpty) {
         throw Exception("Catalogue vide. Ajoutez des composants.");
+      }
 
       final double puissanceCible =
           resEnergie!.totalEnergy / (_site!.pshDefavorable * _pr);
@@ -710,10 +718,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
           .where((e) => e['categorie'] == 'Panneaux solaires')
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      if (panneaux.isEmpty)
+      if (panneaux.isEmpty) {
         throw Exception("Ajoutez un panneau dans la page Catalogue.");
+      }
 
-      // 1. CHARGEMENT DU MODULE PV
       final savedModule = _safeReadMap('module_choisi');
       if (savedModule == null ||
           savedModule.isEmpty ||
@@ -723,7 +731,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
         moduleFinal = savedModule;
       }
 
-      // 2. CALCULS INTERMÉDIAIRES POUR LES AUTRES COMPOSANTS
       final double capaciteCibleAh = resEnergie!.totalEnergy / _tensionBus;
       final double puissancePvEstimee =
           (puissanceCible / _safeDouble(moduleFinal, 'puissance', 100.0))
@@ -732,7 +739,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
       final double courantMpptEstime =
           (puissancePvEstimee / _tensionBus) * 1.25;
 
-      // 3. CHARGEMENT DE LA BATTERIE
       final savedBatterie = _safeReadMap('batterie_choisie');
       if (savedBatterie == null ||
           savedBatterie.isEmpty ||
@@ -748,7 +754,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
         batterieFinale = savedBatterie;
       }
 
-      // 4. CHARGEMENT DU RÉGULATEUR
       final savedRegulateur = _safeReadMap('regulateur_choisi');
       if (savedRegulateur == null ||
           savedRegulateur.isEmpty ||
@@ -775,7 +780,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
         regulateurFinal = savedRegulateur;
       }
 
-      // 5. CHARGEMENT DE L'ONDULEUR
       final savedOnduleur = _safeReadMap('onduleur_choisi');
       if (savedOnduleur == null ||
           savedOnduleur.isEmpty ||
@@ -791,19 +795,22 @@ class _ResultatsPageState extends State<ResultatsPage> {
         onduleurFinal = savedOnduleur;
       }
 
-      // 🚨 SÉCURITÉ ANTI-CRASH : On vérifie que tout a bien été trouvé
-      if (moduleFinal == null)
+      if (moduleFinal == null) {
         throw Exception(
             "ERREUR : Module PV introuvable. Vérifiez le Catalogue.");
-      if (batterieFinale == null)
+      }
+      if (batterieFinale == null) {
         throw Exception(
             "ERREUR : Batterie introuvable. Vérifiez le Catalogue.");
-      if (regulateurFinal == null)
+      }
+      if (regulateurFinal == null) {
         throw Exception(
             "ERREUR : Régulateur introuvable. Vérifiez le Catalogue.");
-      if (onduleurFinal == null)
+      }
+      if (onduleurFinal == null) {
         throw Exception(
             "ERREUR : Onduleur introuvable. Vérifiez le Catalogue.");
+      }
 
       _rendementOnduleurReel = _safeDouble(onduleurFinal, 'rendement', 0.88);
       _surchargeMaxOnduleurReel =
@@ -821,7 +828,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
         vMpptMax: _safeDouble(regulateurFinal, 'vMpptMax', 100.0),
         iscModule: _safeDouble(moduleFinal, 'isc', 6.1),
         performanceRatio: _pr,
-        // Si vous décidez d'ajouter les constantes ici plus tard
       );
 
       resBatterie = BatteryCalculator.calculer(
@@ -837,7 +843,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
         technologie: _techno,
       );
 
-      // ✅ CORRECTION ICI : La ligne "resMppt =" avait été supprimée
       resMppt = MpptInverterCalculator.calculerMppt(
         puissanceCreePv: resPv!.puissancePvInstallee,
         tensionBus: _tensionBus,
@@ -871,7 +876,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
       final double courantDcBatterie =
           _tensionBus > 0 ? puissanceDcOnduleur / _tensionBus : 0.0;
 
-      // ✅ CORRECTION ICI : Le calcul du câble PV manquait
       cablePv = CableProtectionCalculator.calculerCable(
         longueurMetres: _longueurPv,
         courantAmperes: courantStringPv,
@@ -943,11 +947,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
         _isLoading = false;
         String errStr = e.toString();
 
-        // ============================================================
-        // GESTION DES ERREURS INTELLIGENTES
-        // ============================================================
-
-        // ---------- 1. RÉGULATEUR MANQUANT ----------
         if (errStr.contains("REGULATEUR_MANQUANT")) {
           final reqA = errStr.split("|")[1];
           _suggestionComposant = {
@@ -956,10 +955,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
             'courant': reqA,
             'vMpptMax': '250',
             'tension': _tensionBus.toStringAsFixed(0),
+            'image': 'regulateur.jpg',
           };
           _erreur = "Aucun régulateur ne couvre le courant requis ($reqA A).";
-
-          // ---------- 2. ONDULEUR MANQUANT ----------
         } else if (errStr.contains("ONDULEUR_MANQUANT")) {
           final reqW = errStr.split("|")[1];
           _suggestionComposant = {
@@ -968,10 +966,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
                 'Onduleur Virtuel ${(double.parse(reqW) / 1000).toStringAsFixed(0)}kW',
             'puissance': reqW,
             'tension': _tensionBus.toStringAsFixed(0),
+            'image': 'onduleur.jpg',
           };
           _erreur = "Aucun onduleur ne couvre la puissance requise ($reqW W).";
-
-          // ---------- 3. PANNEAU MANQUANT ----------
         } else if (errStr.contains("PANNEAU_MANQUANT")) {
           final reqW = errStr.split("|")[1];
           _suggestionComposant = {
@@ -979,11 +976,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
             'nom': 'Panneau Virtuel 600Wc',
             'puissance': '600',
             'tension': '48',
+            'image': 'panneau.jpg',
           };
           _erreur = "Aucun panneau solaire n'est disponible dans le catalogue. "
               "Il faut couvrir environ $reqW Wc.";
-
-          // ---------- 4. PANNEAU EXCESSIF (trop de modules) ----------
         } else if (errStr.contains("PANNEAU_EXCESSIF")) {
           final parts = errStr.split("|");
           final nbModules = parts[1];
@@ -993,12 +989,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
             'nom': 'Panneau Haute Puissance 700Wc',
             'puissance': '700',
             'tension': '48',
+            'image': 'panneau.jpg',
           };
           _erreur =
               "Le logiciel doit installer $nbModules panneaux pour couvrir vos $reqW Wc. "
               "C'est beaucoup trop de câblage. Nous vous conseillons d'ajouter un panneau plus puissant.";
-
-          // ---------- 5. BATTERIE MANQUANTE ----------
         } else if (errStr.contains("BATTERIE_MANQUANTE")) {
           final reqAh = errStr.split("|")[1];
           _suggestionComposant = {
@@ -1006,12 +1001,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
             'nom': 'Batterie Virtuelle 200Ah',
             'capacite': '200',
             'tension': _tensionBus.toStringAsFixed(0),
+            'image': 'batterie.jpg',
           };
           _erreur =
               "Aucune batterie compatible n'est disponible dans le catalogue. "
               "Il faut couvrir environ $reqAh Ah.";
-
-          // ---------- 6. BATTERIE EXCESSIVE (trop de branches) ----------
         } else if (errStr.contains("BATTERIE_EXCESSIVE")) {
           final parts = errStr.split("|");
           final nbBatteries = parts[1];
@@ -1021,12 +1015,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
             'nom': 'Batterie Haute Capacité 300Ah',
             'capacite': '300',
             'tension': _tensionBus.toStringAsFixed(0),
+            'image': 'batterie.jpg',
           };
           _erreur =
               "Le logiciel doit installer $nbBatteries batteries pour couvrir vos $reqAh Ah. "
               "Nous vous conseillons d'ajouter une batterie de plus grande capacité (ex: 300 Ah).";
-
-          // ---------- 7. ERREUR GÉNÉRIQUE ----------
         } else {
           _erreur = errStr;
         }
@@ -1035,7 +1028,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
   }
 
   // ============================================================
-  // BUILD
+  // BUILD (Avec l'image intégrée exactement comme demandé)
   // ============================================================
   @override
   Widget build(BuildContext context) {
@@ -1043,75 +1036,144 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
     if (_erreur != null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Container(
+            width: double.infinity,
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.red.shade50,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.red.shade200),
+              border: Border.all(color: Colors.red.shade200, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 5),
+                ),
+              ],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.error_outline, color: Colors.red.shade700, size: 48),
-                const SizedBox(height: 16),
-                Text(
-                  _erreur!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: Colors.red.shade900,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.error_outline,
+                        color: Colors.red.shade700, size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _erreur!,
+                        style: TextStyle(
+                            color: Colors.red.shade900,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4),
+                      ),
+                    ),
+                  ],
                 ),
                 if (_suggestionComposant != null) ...[
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
+                  const Divider(color: Colors.grey),
+                  const SizedBox(height: 16),
                   const Text(
                     'Voici le composant que vous devez ajouter dans la page Catalogue :',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Container(
+                    width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: const Color(0xFFF8F9FA),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.grey.shade300),
                     ),
-                    child: Column(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildDataRow(
-                            'Catégorie', _suggestionComposant!['type']),
-                        _buildDataRow('Nom de l\'équipement',
-                            _suggestionComposant!['nom']),
-                        if (_suggestionComposant!['type'] == 'Régulateur') ...[
-                          _buildDataRow('Courant sortie (A)',
-                              _suggestionComposant!['courant']),
-                          _buildDataRow('Tension PV max (V)',
-                              _suggestionComposant!['vMpptMax']),
-                        ],
-                        if (_suggestionComposant!['type'] == 'Onduleur') ...[
-                          _buildDataRow('Puissance (W)',
-                              _suggestionComposant!['puissance']),
-                        ],
-                        _buildDataRow('Tension bus (V)',
-                            _suggestionComposant!['tension']),
+                        // ✅ INTÉGRATION DE L'IMAGE ICI
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.asset(
+                            'assets/images/${_suggestionComposant!['image']}',
+                            width: 80,
+                            height: 80,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                width: 80,
+                                height: 80,
+                                color: Colors.grey.shade200,
+                                child: const Icon(Icons.broken_image,
+                                    color: Colors.grey),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildDataRow(
+                                  'Catégorie', _suggestionComposant!['type']),
+                              _buildDataRow('Nom de l\'équipement',
+                                  _suggestionComposant!['nom']),
+                              if (_suggestionComposant!['type'] ==
+                                  'Régulateur') ...[
+                                _buildDataRow('Courant sortie (A)',
+                                    _suggestionComposant!['courant']),
+                                _buildDataRow('Tension PV max (V)',
+                                    _suggestionComposant!['vMpptMax']),
+                              ],
+                              if (_suggestionComposant!['type'] ==
+                                  'Onduleur') ...[
+                                _buildDataRow('Puissance (W)',
+                                    _suggestionComposant!['puissance']),
+                              ],
+                              if (_suggestionComposant!['type'] ==
+                                      'Panneau Solaire' ||
+                                  _suggestionComposant!['type'] ==
+                                      'Panneau Solaire (Alerte)') ...[
+                                _buildDataRow('Puissance (Wc)',
+                                    _suggestionComposant!['puissance']),
+                              ],
+                              if (_suggestionComposant!['type'] == 'Batterie' ||
+                                  _suggestionComposant!['type'] ==
+                                      'Batterie (Alerte)') ...[
+                                _buildDataRow('Capacité (Ah)',
+                                    _suggestionComposant!['capacite']),
+                              ],
+                              _buildDataRow('Tension bus (V)',
+                                  _suggestionComposant!['tension']),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    onPressed: _executerCalculsAvecAuto,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('J\'ai ajouté le composant, recalculer'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E3A5F),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 16),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _executerCalculsAvecAuto,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('J\'ai ajouté le composant, recalculer',
+                          style: TextStyle(fontSize: 15)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1E3A5F),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
                     ),
                   ),
                 ],
@@ -1147,7 +1209,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
     return Container(
       color: const Color(0xFFF5F6F8),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1155,7 +1217,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
             const SizedBox(height: 24),
 
-            // ==================== SYNTHÈSE ====================
+            // ==================== SYNTHÈSE AVEC IMAGES ====================
             _buildInfoCard(
                 'SYNTHÈSE — NOMENCLATURE DE LA CENTRALE', Icons.dashboard, [
               _buildDataRow('Statut global des contrôles',
@@ -1163,14 +1225,35 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   isOk: _statutGlobalOk(), isBold: true),
               _buildDataRow('Type de système', _typeSysteme),
               _buildDataRow('Source de secours', _secours),
-              _buildDataRow('Champ photovoltaïque',
-                  '${resPv!.nombreModules} × ${moduleFinal!['nom']} (${resPv!.modulesEnSerie}S × ${resPv!.stringsEnParallele}P)'),
-              _buildDataRow('Régulateur MPPT',
-                  '${resMppt!.nombreMpptNecessaires} × ${regulateurFinal!['nom'] ?? 'Auto'}'),
-              _buildDataRow('Batterie',
-                  '${resBatterie!.totalUnites} × ${batterieFinale!['nom']} (${resBatterie!.unitesEnSerie}S × ${resBatterie!.branchesEnParallele}P)'),
-              _buildDataRow('Onduleur-chargeur',
-                  '${resOnduleur!.nombreOnduleursNecessaires} × ${onduleurFinal!['nom']}'),
+
+              // ✅ LIGNE PANNEAUX AVEC IMAGE
+              _buildDataRowWithImage(
+                'Champ photovoltaïque',
+                '${resPv!.nombreModules} × ${moduleFinal!['nom']} (${resPv!.modulesEnSerie}S × ${resPv!.stringsEnParallele}P)',
+                'assets/images/pannel.jpg',
+              ),
+
+              // ✅ LIGNE RÉGULATEUR AVEC IMAGE
+              _buildDataRowWithImage(
+                'Régulateur MPPT',
+                '${resMppt!.nombreMpptNecessaires} × ${regulateurFinal!['nom'] ?? 'Auto'}',
+                'assets/images/regulateur.jpg',
+              ),
+
+              // ✅ LIGNE BATTERIE AVEC IMAGE
+              _buildDataRowWithImage(
+                'Batterie',
+                '${resBatterie!.totalUnites} × ${batterieFinale!['nom']} (${resBatterie!.unitesEnSerie}S × ${resBatterie!.branchesEnParallele}P)',
+                'assets/images/batterie.jpg',
+              ),
+
+              // ✅ LIGNE ONDULEUR AVEC IMAGE
+              _buildDataRowWithImage(
+                'Onduleur-chargeur',
+                '${resOnduleur!.nombreOnduleursNecessaires} × ${onduleurFinal!['nom']}',
+                'assets/images/onduleur.jpg',
+              ),
+
               _buildDataRow('Câbles',
                   'PV: ${cablePv!.sectionRecommandeeMm2} mm² · Bat: ${cableBatterie!.sectionRecommandeeMm2} mm² · AC: ${cableAc!.sectionRecommandeeMm2} mm²'),
               _buildDataRow('Protections',
@@ -1717,6 +1800,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
             // ==================== 12. CALCULS INTERMÉDIAIRES ====================
             _buildTableauIntermediaireCard(),
+
+            const SizedBox(height: 32),
+
             // ==================== SOLUTION OPTIMALE ====================
             Container(
               width: double.infinity,
@@ -1733,12 +1819,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
                     children: const [
                       Icon(Icons.eco, color: Color(0xFF2E7D32), size: 32),
                       SizedBox(width: 12),
-                      Text(
-                        'SOLUTION OPTIMALE PRÉVISIONNELLE',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2E7D32),
+                      Expanded(
+                        child: Text(
+                          'SOLUTION OPTIMALE PRÉVISIONNELLE',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF2E7D32),
+                          ),
                         ),
                       ),
                     ],
@@ -1753,8 +1841,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
                         fontStyle: FontStyle.italic),
                   ),
                   const Divider(height: 30, color: Color(0xFFA5D6A7)),
-
-                  // ✅ PROPOSITION DE COMPOSANTS OPTIMISÉS
                   const Text(
                     'Voici les composants que vous devriez mettre dans votre catalogue pour cette configuration optimale :',
                     style: TextStyle(
@@ -1763,38 +1849,25 @@ class _ResultatsPageState extends State<ResultatsPage> {
                         color: Color(0xFF1B5E20)),
                   ),
                   const SizedBox(height: 12),
-
-                  // Panneaux Optimisés
                   _buildDataRow('Panneaux solaires (Optimisé)',
                       '${(resPv!.nombreModules * 0.8).ceil()} modules',
                       comment:
                           'Ex: Panneau ${(resPv!.puissancePvInstallee / (resPv!.nombreModules * 0.8)).ceil()} Wc'),
-
-                  // Batteries Optimisées
                   _buildDataRow('Batteries (Optimisé)',
                       '${(resBatterie!.totalUnites * 0.85).ceil()} unités',
                       comment:
                           'Capacité: ${(resBatterie!.capaciteInstalleeAh * 0.85).round()} Ah'),
-
-                  // Onduleur Optimisé
                   _buildDataRow('Onduleur (Optimisé)',
                       '${(resOnduleur!.puissanceContinueTotale * 0.9).round()} W',
                       comment: 'Puissance continue'),
-
-                  // Régulateur Optimisé
                   _buildDataRow('Régulateur MPPT (Optimisé)',
                       '${(resMppt!.nombreMpptNecessaires * 0.8).ceil()} unités',
                       comment:
                           'Courant requis: ${(resMppt!.courantMpptRecommande * 0.8).round()} A'),
-
-                  // Câbles Optimisés
                   _buildDataRow('Câbles (Optimisé)', 'Sections réduites de 20%',
                       comment:
                           'Ex: Câble PV ${(cablePv!.sectionRecommandeeMm2 * 0.8).toStringAsFixed(1)} mm²'),
-
                   const Divider(height: 30, color: Color(0xFFA5D6A7)),
-
-                  // TABLEAU COMPARATIF
                   _buildDataRow('Puissance PV nécessaire',
                       '${resPv!.puissancePvNecessaire.toStringAsFixed(0)} Wc (Réel)',
                       comment: 'Optimisé : -20% grâce aux LED'),
@@ -1829,216 +1902,223 @@ class _ResultatsPageState extends State<ResultatsPage> {
   // WIDGETS PERSONNALISÉS
   // ============================================================
   Widget _buildHeaderCard(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: const [
             Icon(Icons.analytics, size: 40, color: Color(0xFF1E3A5F)),
             SizedBox(width: 15),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Résultats du dimensionnement',
-                    style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E3A5F))),
-                Text(
-                    'Tout est calculé automatiquement à partir des feuilles Saisie et Charges.',
-                    style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.black54,
-                        fontStyle: FontStyle.italic)),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Résultats du dimensionnement',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E3A5F))),
+                  Text('Tout est calculé automatiquement.',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.black54,
+                          fontStyle: FontStyle.italic)),
+                ],
+              ),
             ),
           ],
         ),
-        ElevatedButton.icon(
-          onPressed: () async {
-            try {
-              final params = _safeReadMap('parametres') ?? {};
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: () async {
+              try {
+                final params = _safeReadMap('parametres') ?? {};
 
-              // ✅ NOUVEAU : On prépare le texte des alertes dynamiques
-              String? alerteReg = null;
-              if (resMppt != null && resMppt!.nombreMpptNecessaires > 4) {
-                alerteReg =
-                    'Le courant total requis est de ${resMppt!.courantMpptRecommande.toStringAsFixed(0)} A. '
-                    'Même en limitant la capacité unitaire à 200 A, il faut ${resMppt!.nombreMpptNecessaires} régulateurs. '
-                    'Au-delà de 4, le câblage devient complexe. Envisagez un onduleur Grid-Tie.';
+                String? alerteReg = null;
+                if (resMppt != null && resMppt!.nombreMpptNecessaires > 4) {
+                  alerteReg =
+                      'Le courant total requis est de ${resMppt!.courantMpptRecommande.toStringAsFixed(0)} A. '
+                      'Même en limitant la capacité unitaire à 200 A, il faut ${resMppt!.nombreMpptNecessaires} régulateurs. '
+                      'Au-delà de 4, le câblage devient complexe. Envisagez un onduleur Grid-Tie.';
+                }
+
+                String? alerteTension = null;
+                if (resPv != null &&
+                    resPv!.puissancePvInstallee > 30000 &&
+                    _tensionBus <= 48.0) {
+                  alerteTension =
+                      'Avec ${resPv!.puissancePvInstallee.toStringAsFixed(0)} Wc en ${_tensionBus.toStringAsFixed(0)} V, les courants sont extrêmes. '
+                      'Utilisez un onduleur Grid-Tie (ex: Fronius) pour éviter les pertes Joule.';
+                }
+
+                final rapport = RapportData(
+                  nomProjet: params['nomProjet'] ?? 'Mon Projet',
+                  ville: _site?.nom ?? 'Inconnu',
+                  typeSysteme: _typeSysteme,
+                  secours: _secours,
+                  moduleNom: moduleFinal?['nom'] ?? '',
+                  modulePuissance: _safeDouble(moduleFinal, 'puissance', 0),
+                  moduleVoc: _safeDouble(moduleFinal, 'voc', 0),
+                  moduleVmp: _safeDouble(moduleFinal, 'vmp', 0),
+                  moduleIsc: _safeDouble(moduleFinal, 'isc', 0),
+                  moduleImp: _safeDouble(moduleFinal, 'imp', 0),
+                  moduleLongueur: _safeDouble(moduleFinal, 'longueur', 0),
+                  moduleSurface: _safeDouble(moduleFinal, 'surface', 0),
+                  moduleCoefTempVoc: _safeDouble(moduleFinal, 'coefTempVoc', 0),
+                  moduleCoefTempVmp: _safeDouble(moduleFinal, 'coefTempVmp', 0),
+                  moduleNoct: _safeDouble(moduleFinal, 'noct', 0),
+                  nombreModules: resPv?.nombreModules ?? 0,
+                  modulesEnSerie: resPv?.modulesEnSerie ?? 0,
+                  stringsEnParallele: resPv?.stringsEnParallele ?? 0,
+                  puissancePvInstallee: resPv?.puissancePvInstallee ?? 0,
+                  puissancePvNecessaire: resPv?.puissancePvNecessaire ?? 0,
+                  tensionVocFroid: resPv?.tensionVocFroid ?? 0,
+                  tensionVmpChaud: resPv?.tensionVmpChaud ?? 0,
+                  courantCourtCircuitChamp:
+                      resPv?.courantCourtCircuitChamp ?? 0,
+                  regulateurNom: regulateurFinal?['nom'] ?? '',
+                  regulateurCourant: _safeDouble(regulateurFinal, 'courant', 0),
+                  regulateurTensionMax:
+                      _safeDouble(regulateurFinal, 'vMpptMax', 0),
+                  nombreMpptNecessaires: resMppt?.nombreMpptNecessaires ?? 0,
+                  batterieNom: batterieFinale?['nom'] ?? '',
+                  batterieTechno: _techno,
+                  batterieTensionUnitaire:
+                      _safeDouble(batterieFinale, 'tension', 0),
+                  batterieCapaciteUnitaire:
+                      _safeDouble(batterieFinale, 'capacite', 0),
+                  batterieUnitesEnSerie: resBatterie?.unitesEnSerie ?? 0,
+                  batterieBranchesParallele:
+                      resBatterie?.branchesEnParallele ?? 0,
+                  batterieTotalUnites: resBatterie?.totalUnites ?? 0,
+                  batterieCapaciteInstalleeAh:
+                      resBatterie?.capaciteInstalleeAh ?? 0,
+                  batterieCapaciteInstalleeWh:
+                      resBatterie?.capaciteInstalleeWh ?? 0,
+                  batterieAutonomieReelleJours:
+                      resBatterie?.autonomieReelleJours ?? 0,
+                  batterieDodUtilise: resBatterie?.dodUtilise ?? 0,
+                  batterieRendementUtilise: resBatterie?.rendementUtilise ?? 0,
+                  batterieKTUtilise: resBatterie?.kTUtilise ?? 0,
+                  batterieRegimeChargeReel: resBatterie?.regimeChargeReel ?? 0,
+                  batterieRegimeChargeMax:
+                      resBatterie?.regimeChargeMaxAdmis ?? 0,
+                  batterieRegimeDechargeReel:
+                      resBatterie?.regimeDechargeReel ?? 0,
+                  batterieRegimeDechargeMax:
+                      resBatterie?.regimeDechargeMaxAdmis ?? 0,
+                  batterieTensionChargeMaxBanc:
+                      resBatterie?.tensionChargeMaxBanc ?? 0,
+                  batterieCoutKwhRestitue: resBatterie?.coutKwhRestitue ?? 0,
+                  batterieDureeVieIndicative:
+                      resBatterie?.dureeVieIndicative ?? 0,
+                  onduleurNom: onduleurFinal?['nom'] ?? '',
+                  onduleurTension: _safeDouble(onduleurFinal, 'tension', 0),
+                  onduleurPuissanceUnitaire:
+                      resOnduleur?.puissanceUnitaireOnduleur ?? 0,
+                  onduleurPuissanceSurcharge:
+                      resOnduleur?.puissanceSurchargeOnduleur ?? 0,
+                  onduleurRendement: resOnduleur?.rendementOnduleur ?? 0,
+                  onduleurCourantChargeurMax:
+                      resOnduleur?.courantChargeurMax ?? 0,
+                  onduleurNombreNecessaires:
+                      resOnduleur?.nombreOnduleursNecessaires ?? 0,
+                  onduleurPuissanceContinueTotale:
+                      resOnduleur?.puissanceContinueTotale ?? 0,
+                  onduleurTensionMiniBanc: resOnduleur?.tensionMiniBanc ?? 0,
+                  onduleurCourantDcMaxParOnduleur:
+                      resOnduleur?.courantDcMaxParOnduleur ?? 0,
+                  energieJour: resEnergie?.totalEnergyDay ?? 0,
+                  energieNuit: resEnergie?.totalEnergyNight ?? 0,
+                  energieBase: resEnergie?.totalEnergyBase ?? 0,
+                  energieDimensionnement: resEnergie?.totalEnergy ?? 0,
+                  puissanceInstallee: resEnergie?.totalInstalledPower ?? 0,
+                  puissanceSimultanee:
+                      (resEnergie?.totalInstalledPower ?? 0) * _sim,
+                  maxStartSurge: resEnergie?.maxStartSurge ?? 0,
+                  puissancePourOnduleur: resEnergie?.powerForInverter ?? 0,
+                  partConsommationNuit: resEnergie?.partConsommationNuit ?? 0,
+                  pshDefavorable: _site?.pshDefavorable ?? 0,
+                  pshMoyen: _site?.pshMoyen ?? 0,
+                  performanceRatio: _pr,
+                  tempMax: _site?.tempMax ?? 0,
+                  tempMin: _site?.tempMin ?? 0,
+                  cablePvSection: cablePv?.sectionRecommandeeMm2 ?? 0,
+                  cablePvSectionMin: cablePv?.sectionMinimaleCalculeeMm2 ?? 0,
+                  cableBatterieSection:
+                      cableBatterie?.sectionRecommandeeMm2 ?? 0,
+                  cableBatterieSectionMin:
+                      cableBatterie?.sectionMinimaleCalculeeMm2 ?? 0,
+                  cableAcSection: cableAc?.sectionRecommandeeMm2 ?? 0,
+                  cableAcSectionMin: cableAc?.sectionMinimaleCalculeeMm2 ?? 0,
+                  fusibleDc: protections?.calibreFusibleDc ?? 0,
+                  disjoncteurAc: protections?.calibreDisjoncteurAc ?? 0,
+                  surfaceTotale: _surfaceTotale,
+                  surfaceAuSol: (resPv?.puissancePvInstallee ?? 0) / 1000 * 8,
+                  productionJournaliere: _productionJournaliere,
+                  tauxCouverture: _tauxCouverture,
+                  productionAnnuelle: _productionJournaliere * 365,
+                  productibleSpecifique: (resPv?.puissancePvInstallee ?? 0) > 0
+                      ? (_productionJournaliere * 365) /
+                          ((resPv?.puissancePvInstallee ?? 1) / 1000)
+                      : 0,
+                  groupeApplicable: resGroupe?.applicable ?? false,
+                  groupeCourantChargeBatterie:
+                      resGroupe?.courantChargeBatterie ?? 0,
+                  groupePuissanceChargeBatterie:
+                      resGroupe?.puissanceChargeBatterie ?? 0,
+                  groupePuissanceGenMini1: resGroupe?.puissanceGenMini1 ?? 0,
+                  groupePuissanceGenMini2: resGroupe?.puissanceGenMini2 ?? 0,
+                  groupePuissanceMinimale: resGroupe?.puissanceMinimaleGen ?? 0,
+                  groupeChargeMinimaleConseillee:
+                      resGroupe?.chargeMinimaleConseillee ?? 0,
+                  groupePuissanceConseillee:
+                      resGroupe?.puissanceConseilleeGen ?? 0,
+                  reseauApplicable:
+                      _typeSysteme == 'Hybride' && _secours.contains('Réseau'),
+                  budgetDisponible: _prixCatalogueDisponible(),
+                  budgetModules: _calculerCout(
+                      'Panneaux solaires', resPv?.nombreModules ?? 0),
+                  budgetBatteries:
+                      _calculerCout('Batteries', resBatterie?.totalUnites ?? 0),
+                  budgetRegulateurs: _calculerCout(
+                      'Régulateurs', resMppt?.nombreMpptNecessaires ?? 0),
+                  budgetOnduleurs: _calculerCout('Onduleurs',
+                      resOnduleur?.nombreOnduleursNecessaires ?? 0),
+                  budgetSousTotal: _calculerSousTotalEquipements(),
+                  budgetCables: _calculerSousTotalEquipements() * 0.05,
+                  budgetInstallation: _calculerSousTotalEquipements() * 0.15,
+                  budgetTotal: _calculerSousTotalEquipements() * 1.20,
+                  budgetParWc: (resPv?.puissancePvInstallee ?? 0) > 0
+                      ? (_calculerSousTotalEquipements() * 1.20) /
+                          (resPv?.puissancePvInstallee ?? 1)
+                      : 0,
+                  alerteRegulateur: alerteReg,
+                  alerteTensionBus: alerteTension,
+                  mpptCourantParMppt: resMppt?.courantParMppt ?? 0,
+                  mpptStringsMaxParMppt: resMppt?.stringsMaxParMppt ?? 0,
+                  mpptCourantTotal: resMppt?.courantMpptRecommande ?? 0,
+                );
+                await PdfService.genererRapport(rapport);
+              } catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('Erreur PDF : $e'),
+                    backgroundColor: Colors.red));
               }
-
-              String? alerteTension = null;
-              if (resPv != null &&
-                  resPv!.puissancePvInstallee > 30000 &&
-                  _tensionBus <= 48.0) {
-                alerteTension =
-                    'Avec ${resPv!.puissancePvInstallee.toStringAsFixed(0)} Wc en ${_tensionBus.toStringAsFixed(0)} V, les courants sont extrêmes. '
-                    'Utilisez un onduleur Grid-Tie (ex: Fronius) pour éviter les pertes Joule.';
-              }
-
-              final rapport = RapportData(
-                nomProjet: params['nomProjet'] ?? 'Mon Projet',
-                ville: _site?.nom ?? 'Inconnu',
-                typeSysteme: _typeSysteme,
-                secours: _secours,
-                moduleNom: moduleFinal?['nom'] ?? '',
-                modulePuissance: _safeDouble(moduleFinal, 'puissance', 0),
-                moduleVoc: _safeDouble(moduleFinal, 'voc', 0),
-                moduleVmp: _safeDouble(moduleFinal, 'vmp', 0),
-                moduleIsc: _safeDouble(moduleFinal, 'isc', 0),
-                moduleImp: _safeDouble(moduleFinal, 'imp', 0),
-                moduleLongueur: _safeDouble(moduleFinal, 'longueur', 0),
-                moduleSurface: _safeDouble(moduleFinal, 'surface', 0),
-                moduleCoefTempVoc: _safeDouble(moduleFinal, 'coefTempVoc', 0),
-                moduleCoefTempVmp: _safeDouble(moduleFinal, 'coefTempVmp', 0),
-                moduleNoct: _safeDouble(moduleFinal, 'noct', 0),
-                nombreModules: resPv?.nombreModules ?? 0,
-                modulesEnSerie: resPv?.modulesEnSerie ?? 0,
-                stringsEnParallele: resPv?.stringsEnParallele ?? 0,
-                puissancePvInstallee: resPv?.puissancePvInstallee ?? 0,
-                puissancePvNecessaire: resPv?.puissancePvNecessaire ?? 0,
-                tensionVocFroid: resPv?.tensionVocFroid ?? 0,
-                tensionVmpChaud: resPv?.tensionVmpChaud ?? 0,
-                courantCourtCircuitChamp: resPv?.courantCourtCircuitChamp ?? 0,
-                regulateurNom: regulateurFinal?['nom'] ?? '',
-                regulateurCourant: _safeDouble(regulateurFinal, 'courant', 0),
-                regulateurTensionMax:
-                    _safeDouble(regulateurFinal, 'vMpptMax', 0),
-                nombreMpptNecessaires: resMppt?.nombreMpptNecessaires ?? 0,
-                batterieNom: batterieFinale?['nom'] ?? '',
-                batterieTechno: _techno,
-                batterieTensionUnitaire:
-                    _safeDouble(batterieFinale, 'tension', 0),
-                batterieCapaciteUnitaire:
-                    _safeDouble(batterieFinale, 'capacite', 0),
-                batterieUnitesEnSerie: resBatterie?.unitesEnSerie ?? 0,
-                batterieBranchesParallele:
-                    resBatterie?.branchesEnParallele ?? 0,
-                batterieTotalUnites: resBatterie?.totalUnites ?? 0,
-                batterieCapaciteInstalleeAh:
-                    resBatterie?.capaciteInstalleeAh ?? 0,
-                batterieCapaciteInstalleeWh:
-                    resBatterie?.capaciteInstalleeWh ?? 0,
-                batterieAutonomieReelleJours:
-                    resBatterie?.autonomieReelleJours ?? 0,
-                batterieDodUtilise: resBatterie?.dodUtilise ?? 0,
-                batterieRendementUtilise: resBatterie?.rendementUtilise ?? 0,
-                batterieKTUtilise: resBatterie?.kTUtilise ?? 0,
-                batterieRegimeChargeReel: resBatterie?.regimeChargeReel ?? 0,
-                batterieRegimeChargeMax: resBatterie?.regimeChargeMaxAdmis ?? 0,
-                batterieRegimeDechargeReel:
-                    resBatterie?.regimeDechargeReel ?? 0,
-                batterieRegimeDechargeMax:
-                    resBatterie?.regimeDechargeMaxAdmis ?? 0,
-                batterieTensionChargeMaxBanc:
-                    resBatterie?.tensionChargeMaxBanc ?? 0,
-                batterieCoutKwhRestitue: resBatterie?.coutKwhRestitue ?? 0,
-                batterieDureeVieIndicative:
-                    resBatterie?.dureeVieIndicative ?? 0,
-                onduleurNom: onduleurFinal?['nom'] ?? '',
-                onduleurTension: _safeDouble(onduleurFinal, 'tension', 0),
-                onduleurPuissanceUnitaire:
-                    resOnduleur?.puissanceUnitaireOnduleur ?? 0,
-                onduleurPuissanceSurcharge:
-                    resOnduleur?.puissanceSurchargeOnduleur ?? 0,
-                onduleurRendement: resOnduleur?.rendementOnduleur ?? 0,
-                onduleurCourantChargeurMax:
-                    resOnduleur?.courantChargeurMax ?? 0,
-                onduleurNombreNecessaires:
-                    resOnduleur?.nombreOnduleursNecessaires ?? 0,
-                onduleurPuissanceContinueTotale:
-                    resOnduleur?.puissanceContinueTotale ?? 0,
-                onduleurTensionMiniBanc: resOnduleur?.tensionMiniBanc ?? 0,
-                onduleurCourantDcMaxParOnduleur:
-                    resOnduleur?.courantDcMaxParOnduleur ?? 0,
-                energieJour: resEnergie?.totalEnergyDay ?? 0,
-                energieNuit: resEnergie?.totalEnergyNight ?? 0,
-                energieBase: resEnergie?.totalEnergyBase ?? 0,
-                energieDimensionnement: resEnergie?.totalEnergy ?? 0,
-                puissanceInstallee: resEnergie?.totalInstalledPower ?? 0,
-                puissanceSimultanee:
-                    (resEnergie?.totalInstalledPower ?? 0) * _sim,
-                maxStartSurge: resEnergie?.maxStartSurge ?? 0,
-                puissancePourOnduleur: resEnergie?.powerForInverter ?? 0,
-                partConsommationNuit: resEnergie?.partConsommationNuit ?? 0,
-                pshDefavorable: _site?.pshDefavorable ?? 0,
-                pshMoyen: _site?.pshMoyen ?? 0,
-                performanceRatio: _pr,
-                tempMax: _site?.tempMax ?? 0,
-                tempMin: _site?.tempMin ?? 0,
-                cablePvSection: cablePv?.sectionRecommandeeMm2 ?? 0,
-                cablePvSectionMin: cablePv?.sectionMinimaleCalculeeMm2 ?? 0,
-                cableBatterieSection: cableBatterie?.sectionRecommandeeMm2 ?? 0,
-                cableBatterieSectionMin:
-                    cableBatterie?.sectionMinimaleCalculeeMm2 ?? 0,
-                cableAcSection: cableAc?.sectionRecommandeeMm2 ?? 0,
-                cableAcSectionMin: cableAc?.sectionMinimaleCalculeeMm2 ?? 0,
-                fusibleDc: protections?.calibreFusibleDc ?? 0,
-                disjoncteurAc: protections?.calibreDisjoncteurAc ?? 0,
-                surfaceTotale: _surfaceTotale,
-                surfaceAuSol: (resPv?.puissancePvInstallee ?? 0) / 1000 * 8,
-                productionJournaliere: _productionJournaliere,
-                tauxCouverture: _tauxCouverture,
-                productionAnnuelle: _productionJournaliere * 365,
-                productibleSpecifique: (resPv?.puissancePvInstallee ?? 0) > 0
-                    ? (_productionJournaliere * 365) /
-                        ((resPv?.puissancePvInstallee ?? 1) / 1000)
-                    : 0,
-                groupeApplicable: resGroupe?.applicable ?? false,
-                groupeCourantChargeBatterie:
-                    resGroupe?.courantChargeBatterie ?? 0,
-                groupePuissanceChargeBatterie:
-                    resGroupe?.puissanceChargeBatterie ?? 0,
-                groupePuissanceGenMini1: resGroupe?.puissanceGenMini1 ?? 0,
-                groupePuissanceGenMini2: resGroupe?.puissanceGenMini2 ?? 0,
-                groupePuissanceMinimale: resGroupe?.puissanceMinimaleGen ?? 0,
-                groupeChargeMinimaleConseillee:
-                    resGroupe?.chargeMinimaleConseillee ?? 0,
-                groupePuissanceConseillee:
-                    resGroupe?.puissanceConseilleeGen ?? 0,
-                reseauApplicable:
-                    _typeSysteme == 'Hybride' && _secours.contains('Réseau'),
-                budgetDisponible: _prixCatalogueDisponible(),
-                budgetModules: _calculerCout(
-                    'Panneaux solaires', resPv?.nombreModules ?? 0),
-                budgetBatteries:
-                    _calculerCout('Batteries', resBatterie?.totalUnites ?? 0),
-                budgetRegulateurs: _calculerCout(
-                    'Régulateurs', resMppt?.nombreMpptNecessaires ?? 0),
-                budgetOnduleurs: _calculerCout(
-                    'Onduleurs', resOnduleur?.nombreOnduleursNecessaires ?? 0),
-                budgetSousTotal: _calculerSousTotalEquipements(),
-                budgetCables: _calculerSousTotalEquipements() * 0.05,
-                budgetInstallation: _calculerSousTotalEquipements() * 0.15,
-                budgetTotal: _calculerSousTotalEquipements() * 1.20,
-                budgetParWc: (resPv?.puissancePvInstallee ?? 0) > 0
-                    ? (_calculerSousTotalEquipements() * 1.20) /
-                        (resPv?.puissancePvInstallee ?? 1)
-                    : 0,
-
-                // ✅ NOUVEAU : Les alertes et les détails du MPPT
-                alerteRegulateur: alerteReg,
-                alerteTensionBus: alerteTension,
-                mpptCourantParMppt: resMppt?.courantParMppt ?? 0,
-                mpptStringsMaxParMppt: resMppt?.stringsMaxParMppt ?? 0,
-                mpptCourantTotal: resMppt?.courantMpptRecommande ?? 0,
-              );
-              await PdfService.genererRapport(rapport);
-            } catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text('Erreur PDF : $e'),
-                  backgroundColor: Colors.red));
-            }
-          },
-          icon: const Icon(Icons.picture_as_pdf),
-          label: const Text('Exporter en PDF'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1E3A5F),
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            },
+            icon: const Icon(Icons.picture_as_pdf),
+            label: const Text('Exporter en PDF'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1E3A5F),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
           ),
         ),
       ],
@@ -2059,11 +2139,13 @@ class _ResultatsPageState extends State<ResultatsPage> {
               children: [
                 Icon(icon, color: const Color(0xFF1E3A5F), size: 22),
                 const SizedBox(width: 10),
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E3A5F))),
+                Expanded(
+                  child: Text(title,
+                      style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E3A5F))),
+                ),
               ],
             ),
             const Padding(
@@ -2077,7 +2159,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
     );
   }
 
-  // ✅ NOUVELLE CARTE POUR L'EXPLICATION IA
   Widget _buildExplicationIA(BuildContext context) {
     return Card(
       elevation: 2,
@@ -2092,12 +2173,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
               children: const [
                 Icon(Icons.smart_toy, color: Color(0xFF1E3A5F), size: 22),
                 SizedBox(width: 10),
-                Text(
-                  'EXPLICATION DE L\'INSTALLATION',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E3A5F),
+                Expanded(
+                  child: Text(
+                    'EXPLICATION DE L\'INSTALLATION',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF1E3A5F),
+                    ),
                   ),
                 ),
               ],
@@ -2106,8 +2189,6 @@ class _ResultatsPageState extends State<ResultatsPage> {
               padding: EdgeInsets.symmetric(vertical: 10),
               child: Divider(thickness: 1),
             ),
-
-            // Zone de texte pour l'explication
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
@@ -2127,41 +2208,40 @@ class _ResultatsPageState extends State<ResultatsPage> {
                       ),
                     ),
             ),
-
             const SizedBox(height: 12),
-
-            // Bouton pour générer l'explication
-            ElevatedButton.icon(
-              onPressed: () async {
-                setState(() => _isLoadingIA = true);
-                final text = await AiService.expliquerResultats(
-                  puissancePv: resPv?.puissancePvInstallee ?? 0,
-                  capaciteBatterie: resBatterie?.capaciteInstalleeWh ?? 0,
-                  autonomie: resBatterie?.autonomieReelleJours ?? 0,
-                  ville: _site?.nom ?? 'Inconnue',
-                  typeSysteme: _typeSysteme,
-                  secours: _secours,
-                  groupeApplicable: resGroupe?.applicable ?? false,
-                  puissanceGroupe: resGroupe?.puissanceConseilleeGen ?? 0,
-                  reseauApplicable:
-                      _typeSysteme == 'Hybride' && _secours.contains('Réseau'),
-                  // ✅ Ajout des paramètres manquants
-                  nombrePanneaux: resPv?.nombreModules ?? 0,
-                  typePanneau: moduleFinal?['nom'] ?? 'Standard',
-                  typeBatterie: batterieFinale?['nom'] ?? 'Standard',
-                  typeOnduleur: onduleurFinal?['nom'] ?? 'Standard',
-                  tensionBus: _tensionBus,
-                );
-                setState(() {
-                  _explicationIA = text;
-                  _isLoadingIA = false;
-                });
-              },
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('Générer l\'explication avec l\'IA'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E3A5F),
-                foregroundColor: Colors.white,
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  setState(() => _isLoadingIA = true);
+                  final text = await AiService.expliquerResultats(
+                    puissancePv: resPv?.puissancePvInstallee ?? 0,
+                    capaciteBatterie: resBatterie?.capaciteInstalleeWh ?? 0,
+                    autonomie: resBatterie?.autonomieReelleJours ?? 0,
+                    ville: _site?.nom ?? 'Inconnue',
+                    typeSysteme: _typeSysteme,
+                    secours: _secours,
+                    groupeApplicable: resGroupe?.applicable ?? false,
+                    puissanceGroupe: resGroupe?.puissanceConseilleeGen ?? 0,
+                    reseauApplicable: _typeSysteme == 'Hybride' &&
+                        _secours.contains('Réseau'),
+                    nombrePanneaux: resPv?.nombreModules ?? 0,
+                    typePanneau: moduleFinal?['nom'] ?? 'Standard',
+                    typeBatterie: batterieFinale?['nom'] ?? 'Standard',
+                    typeOnduleur: onduleurFinal?['nom'] ?? 'Standard',
+                    tensionBus: _tensionBus,
+                  );
+                  setState(() {
+                    _explicationIA = text;
+                    _isLoadingIA = false;
+                  });
+                },
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Générer l\'explication avec l\'IA'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1E3A5F),
+                  foregroundColor: Colors.white,
+                ),
               ),
             ),
           ],
@@ -2185,11 +2265,13 @@ class _ResultatsPageState extends State<ResultatsPage> {
                 children: const [
                   Icon(Icons.check_circle, color: Color(0xFF00C853), size: 22),
                   SizedBox(width: 10),
-                  Text('OPTIMISATIONS & RECOMMANDATIONS',
-                      style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E3A5F))),
+                  Expanded(
+                    child: Text('OPTIMISATIONS & RECOMMANDATIONS',
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E3A5F))),
+                  ),
                 ],
               ),
               const Padding(
@@ -2219,11 +2301,13 @@ class _ResultatsPageState extends State<ResultatsPage> {
               children: const [
                 Icon(Icons.lightbulb, color: Color(0xFF00C853), size: 22),
                 SizedBox(width: 10),
-                Text('OPTIMISATIONS & RECOMMANDATIONS',
-                    style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E3A5F))),
+                Expanded(
+                  child: Text('OPTIMISATIONS & RECOMMANDATIONS',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E3A5F))),
+                ),
               ],
             ),
             const Padding(
@@ -2321,12 +2405,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
               children: const [
                 Icon(Icons.table_chart, color: Color(0xFF1E3A5F), size: 22),
                 SizedBox(width: 10),
-                Text(
-                    '12. CALCULS INTERMÉDIAIRES — choix du nombre de modules en série',
-                    style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E3A5F))),
+                Expanded(
+                  child: Text(
+                      '12. CALCULS INTERMÉDIAIRES — choix du nombre de modules en série',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E3A5F))),
+                ),
               ],
             ),
             const Padding(
@@ -2338,101 +2424,112 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   child:
                       Text('Complétez les données pour afficher le tableau.'))
             else ...[
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                decoration: BoxDecoration(
-                    color: const Color(0xFF2C3E50),
-                    borderRadius: BorderRadius.circular(4)),
-                child: Row(
-                  children: const [
-                    Expanded(
-                        flex: 2,
-                        child: Text('Ns testé',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13))),
-                    Expanded(
-                        flex: 2,
-                        child: Text('Faisable (1/0)',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13))),
-                    Expanded(
-                        flex: 3,
-                        child: Text('Nb modules après arrondi',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13))),
-                    Expanded(
-                        flex: 3,
-                        child: Text('Strings en parallèle',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13))),
-                    Expanded(
-                        flex: 3,
-                        child: Text('Puissance installée (Wc)',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13))),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 8, horizontal: 12),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFF2C3E50),
+                          borderRadius: BorderRadius.circular(4)),
+                      child: Row(
+                        children: const [
+                          SizedBox(
+                              width: 60,
+                              child: Text('Ns testé',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13))),
+                          SizedBox(
+                              width: 80,
+                              child: Text('Faisable (1/0)',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13))),
+                          SizedBox(
+                              width: 120,
+                              child: Text('Nb modules après arrondi',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13))),
+                          SizedBox(
+                              width: 120,
+                              child: Text('Strings en parallèle',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13))),
+                          SizedBox(
+                              width: 120,
+                              child: Text('Puissance installée (Wc)',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13))),
+                        ],
+                      ),
+                    ),
+                    ...tableau.map((ligne) {
+                      final bool faisable = (ligne['faisable'] as int) == 1;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 6, horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: faisable ? Colors.white : Colors.grey.shade100,
+                          border: const Border(
+                              bottom:
+                                  BorderSide(color: Colors.black12, width: 1)),
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                                width: 60,
+                                child: Text('${ligne['ns']}',
+                                    style: const TextStyle(fontSize: 13))),
+                            SizedBox(
+                                width: 80,
+                                child: Text(faisable ? '1 (Oui)' : '0 (Non)',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        color: faisable
+                                            ? Colors.green
+                                            : Colors.red))),
+                            SizedBox(
+                                width: 120,
+                                child: Text('${ligne['nbModulesArrondi']}',
+                                    style: const TextStyle(fontSize: 13))),
+                            SizedBox(
+                                width: 120,
+                                child: Text('${ligne['stringsParallele']}',
+                                    style: const TextStyle(fontSize: 13))),
+                            SizedBox(
+                                width: 120,
+                                child: Text(
+                                    '${(ligne['puissanceInstallee'] as double).toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold))),
+                          ],
+                        ),
+                      );
+                    }).toList(),
                   ],
                 ),
               ),
-              ...tableau.map((ligne) {
-                final bool faisable = (ligne['faisable'] as int) == 1;
-                return Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: faisable ? Colors.white : Colors.grey.shade100,
-                    border: const Border(
-                        bottom: BorderSide(color: Colors.black12, width: 1)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                          flex: 2,
-                          child: Text('${ligne['ns']}',
-                              style: const TextStyle(fontSize: 13))),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          '${ligne['faisable']}',
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: faisable
-                                  ? Colors.green.shade800
-                                  : Colors.red.shade800),
-                        ),
-                      ),
-                      Expanded(
-                          flex: 3,
-                          child: Text(
-                              faisable ? '${ligne['nbModulesArrondi']}' : '-',
-                              style: const TextStyle(fontSize: 13))),
-                      Expanded(
-                          flex: 3,
-                          child: Text(
-                              faisable ? '${ligne['stringsParallele']}' : '-',
-                              style: const TextStyle(fontSize: 13))),
-                      Expanded(
-                          flex: 3,
-                          child: Text(
-                              faisable
-                                  ? '${(ligne['puissanceInstallee'] as double).toStringAsFixed(0)}'
-                                  : '-',
-                              style: const TextStyle(fontSize: 13))),
-                    ],
-                  ),
-                );
-              }).toList(),
+              const SizedBox(height: 12),
+              const Text(
+                '💡 Ns choisi automatiquement par le logiciel pour respecter la tension max du MPPT (Voc à froid × Ns ≤ V_mppt_max) '
+                'tout en garantissant le démarrage du bus (Vmp à chaud × Ns ≥ V_bus).',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                    color: Colors.grey),
+              ),
             ],
           ],
         ),
@@ -2440,50 +2537,112 @@ class _ResultatsPageState extends State<ResultatsPage> {
     );
   }
 
-  Widget _buildDataRow(String label, String value,
-      {bool isOk = false, String? comment, bool isBold = false}) {
-    return Container(
-      decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Colors.black12, width: 1))),
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+  // ✅ NOUVEAU WIDGET : Ligne avec une petite image à côté
+  Widget _buildDataRowWithImage(String label, String value, String imagePath) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 4.0),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(
-              flex: 4,
-              child: Text(label,
-                  style: TextStyle(
-                      fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-                      fontSize: 14,
-                      color: Colors.black87))),
-          Expanded(
-            flex: 2,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                    color: isOk ? const Color(0xFFC8E6C9) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(4)),
-                child: Text(value,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                        fontWeight:
-                            isBold ? FontWeight.bold : FontWeight.normal,
-                        color: isOk ? Colors.green.shade900 : Colors.black87,
-                        fontSize: 14)),
-              ),
+          // 1. Petite image
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Image.asset(
+              imagePath,
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  width: 40,
+                  height: 40,
+                  color: Colors.grey.shade200,
+                  child: const Icon(Icons.broken_image,
+                      color: Colors.grey, size: 20),
+                );
+              },
             ),
           ),
+          const SizedBox(width: 12),
+
+          // 2. Label
           Expanded(
-            flex: 3,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 15),
-              child: Text(comment ?? '',
-                  style: const TextStyle(
-                      fontStyle: FontStyle.italic,
-                      color: Colors.black54,
-                      fontSize: 12)),
+            flex: 5,
+            child: Text(
+              label,
+              style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade800,
+                  fontWeight: FontWeight.w500),
+            ),
+          ),
+
+          // 3. Valeur
+          Expanded(
+            flex: 4,
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.black87,
+                  fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDataRow(String label, String value,
+      {bool? isOk, bool isBold = false, String? comment, Color? valueColor}) {
+    Color? textColor = valueColor;
+    if (isOk != null) {
+      textColor = isOk ? Colors.green.shade700 : Colors.red.shade700;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 4.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 5,
+            child: Text(
+              label,
+              style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade800,
+                  fontWeight: isBold ? FontWeight.bold : FontWeight.w500),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: textColor ?? Colors.black87,
+                      fontWeight: isBold ? FontWeight.bold : FontWeight.w600),
+                ),
+                if (comment != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2.0),
+                    child: Text(
+                      comment,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.green.shade700,
+                          fontStyle: FontStyle.italic),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],

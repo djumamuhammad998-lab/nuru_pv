@@ -25,10 +25,10 @@ class _SplashPageState extends State<SplashPage> {
 
     // Vérifier la licence
     bool estLicenceValide = false;
-    if (kDebugMode) {
+    if (false) {
+      // ⚠️ FORCE LE MODE CLIENT
       estLicenceValide = true;
     } else {
-      // ✅ CORRECTION ICI : Enlever les parenthèses après LicenseService
       estLicenceValide = await LicenseService.verifierLicence();
     }
 
