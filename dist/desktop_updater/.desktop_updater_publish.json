@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "baseUrl": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/",
+  "localRoot": "C:\\Nuru windows\\dist\\desktop_updater",
+  "appArchive": {
+    "path": "app-archive.json",
+    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/app-archive.json"
+  },
+  "release": {
+    "version": "1.0.1",
+    "buildNumber": 3,
+    "platform": "windows",
+    "channel": "stable",
+    "path": "releases/stable/1.0.1/build-3/windows/release.json",
+    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.1/build-3/windows/release.json"
+  },
+  "artifact": {
+    "path": "releases/stable/1.0.1/build-3/windows/Nuru Pv-1.0.1-windows.zip",
+    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.1/build-3/windows/Nuru%20Pv-1.0.1-windows.zip",
+    "kind": "zip",
+    "sha256": "b5e7149e332919d4a51a9cc59468566f5210a1695f5499572271bffedcfc08e5",
+    "length": 19093531
+  }
+}

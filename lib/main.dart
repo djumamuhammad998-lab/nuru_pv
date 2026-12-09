@@ -1,5 +1,15 @@
+import 'dart:io'; // ✅ Nécessaire pour Platform.isWindows
+import 'package:flutter/foundation.dart'; // ✅ Pour kDebugMode
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:desktop_updater/desktop_updater.dart';
+import 'json_file_update_recovery_store.dart';
+
+// ✅ Imports pour la licence et le démarrage
+import 'features/splash_page.dart';
+import 'core/services/license_service.dart';
+
 import 'features/dashboard/dashboard_page.dart';
 import 'features/mode_emploi_page.dart';
 import 'features/villes/villes_page.dart';
@@ -16,12 +26,14 @@ import 'core/constants/constantes_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialisation de Hive pour toutes les plateformes (Web/Desktop/Mobile)
-  await Hive.initFlutter();
+  // ✅ Correction pour l'erreur "Connection closed" de l'API Gemini
+  HttpOverrides.global = MyHttpOverrides();
 
+  // Initialisation de Hive
+  await Hive.initFlutter();
   final box = await Hive.openBox('nuru_db_v2');
 
-  // Initialisation de la bibliothèque par défaut si la base est vide
+  // Initialisation de la bibliothèque par défaut
   if (box.isEmpty) {
     await box.put('bibliotheque', [
       {
@@ -139,7 +151,44 @@ Future<void> main() async {
     ]);
   }
 
-  runApp(const NuruPvApp());
+  // ============================================================
+  // ✅ LANCEMENT DE L'APPLICATION AVEC LA PAGE DE DÉMARRAGE
+  // ============================================================
+  runApp(const MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: SplashPage(),
+  ));
+
+  // ✅ MISE À JOUR UNIQUEMENT SUR WINDOWS
+  if (Platform.isWindows) {
+    _verifierMiseAJour();
+  }
+}
+
+// ============================================================
+// LOGIQUE DE MISE À JOUR AUTOMATIQUE (Windows uniquement)
+// ============================================================
+void _verifierMiseAJour() async {
+  try {
+    final directory = await getApplicationSupportDirectory();
+    final recoveryFile = File('${directory.path}/update_recovery.json');
+    final recoveryStore = JsonFileUpdateRecoveryStore(recoveryFile);
+
+    final controller = DesktopUpdaterController(
+      appArchiveUrl: Uri.parse(
+          "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/app-archive.json"),
+      expectedPackageId: "nuru_pv",
+      recoveryStore: recoveryStore,
+      trustedReleasePublicKeys: const {
+        "release-178a27647b4803c953be568a":
+            "CV2b60UlyMXsOPihp83INX/BqIypM6e417zxE3UnwCA=",
+      },
+    );
+
+    controller.checkForUpdates();
+  } catch (e) {
+    debugPrint("Erreur lors de la vérification des mises à jour : $e");
+  }
 }
 
 // ============================================================
@@ -153,30 +202,22 @@ class NuruPvApp extends StatelessWidget {
     return MaterialApp(
       title: 'NURU PV',
       debugShowCheckedModeBanner: false,
-
-      // Comportement de défilement optimisé pour Web/Desktop
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         scrollbars: true,
         overscroll: false,
       ),
-
       theme: ThemeData(
         brightness: Brightness.light,
         primaryColor: const Color(0xFF00C853),
         scaffoldBackgroundColor: const Color(0xFFF5F6F8),
         useMaterial3: true,
-
-        // ✅ CORRIGÉ : WidgetStatePropertyAll n'existe que sur Flutter ≥ 3.22
-        //    Utilise MaterialStatePropertyAll pour compatibilité Flutter < 3.22
-        //    Si tu es sur Flutter ≥ 3.22, tu peux remplacer par WidgetStatePropertyAll
         scrollbarTheme: const ScrollbarThemeData(
-          thumbVisibility: MaterialStatePropertyAll(true),
-          trackVisibility: MaterialStatePropertyAll(true),
-          thickness: MaterialStatePropertyAll(8.0),
+          thumbVisibility: WidgetStatePropertyAll(true),
+          trackVisibility: WidgetStatePropertyAll(true),
+          thickness: WidgetStatePropertyAll(8.0),
           radius: Radius.circular(4),
         ),
       ),
-
       home: const MainLayout(),
     );
   }
@@ -195,7 +236,6 @@ class MainLayout extends StatefulWidget {
 class _MainLayoutState extends State<MainLayout> {
   int _selectedIndex = 0;
 
-  // Liste des pages (créées une seule fois)
   final List<Widget> _pages = const [
     DashboardPage(),
     ModeEmploiPage(),
@@ -208,7 +248,6 @@ class _MainLayoutState extends State<MainLayout> {
     ConstantesPage(),
   ];
 
-  // PageStorage : conserve l'état de scroll de chaque page
   final PageStorageBucket _bucket = PageStorageBucket();
 
   @override
@@ -230,10 +269,8 @@ class _MainLayoutState extends State<MainLayout> {
             ),
             child: Column(
               children: [
-                // Logo / Titre
                 const Padding(
-                  padding: EdgeInsets.symmetric(
-                      vertical: 30.0, horizontal: 20),
+                  padding: EdgeInsets.symmetric(vertical: 30.0, horizontal: 20),
                   child: Row(
                     children: [
                       Icon(Icons.solar_power,
@@ -252,8 +289,6 @@ class _MainLayoutState extends State<MainLayout> {
                   ),
                 ),
                 const Divider(color: Colors.white24, thickness: 1),
-
-                // Items du menu
                 Expanded(
                   child: SingleChildScrollView(
                     child: Padding(
@@ -264,33 +299,25 @@ class _MainLayoutState extends State<MainLayout> {
                               0, 'Tableau de bord', Icons.dashboard),
                           _buildSidebarItem(
                               1, 'Mode d\'emploi', Icons.menu_book),
-                          _buildSidebarItem(
-                              2, 'Saisie', Icons.edit_document),
-                          _buildSidebarItem(
-                              3, 'Charges', Icons.list_alt),
+                          _buildSidebarItem(2, 'Saisie', Icons.edit_document),
+                          _buildSidebarItem(3, 'Charges', Icons.list_alt),
                           _buildSidebarItem(
                               4, 'Bibliothèque', Icons.library_books),
-                          _buildSidebarItem(
-                              5, 'Résultats', Icons.analytics),
-                          _buildSidebarItem(
-                              6, 'Villes', Icons.location_city),
+                          _buildSidebarItem(5, 'Résultats', Icons.analytics),
+                          _buildSidebarItem(6, 'Villes', Icons.location_city),
                           _buildSidebarItem(
                               7, 'Catalogue', Icons.shopping_cart),
-                          _buildSidebarItem(
-                              8, 'Constantes', Icons.tune),
+                          _buildSidebarItem(8, 'Constantes', Icons.tune),
                         ],
                       ),
                     ),
                   ),
                 ),
-
-                // Version
                 Padding(
                   padding: const EdgeInsets.all(20.0),
                   child: Text(
                     'Version 1.0.0',
                     style: TextStyle(
-                      // ✅ CORRIGÉ : withValues → withOpacity (compatibilité)
                       color: Colors.white.withOpacity(0.4),
                       fontSize: 12,
                     ),
@@ -317,9 +344,6 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
-  // ==========================================
-  // WIDGET : Item du menu latéral
-  // ==========================================
   Widget _buildSidebarItem(int index, String title, IconData icon) {
     final isSelected = _selectedIndex == index;
 
@@ -336,13 +360,11 @@ class _MainLayoutState extends State<MainLayout> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: isSelected
-                // ✅ CORRIGÉ : withValues → withOpacity
                 ? const Color(0xFF00C853).withOpacity(0.15)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isSelected
-                  // ✅ CORRIGÉ : withValues → withOpacity
                   ? const Color(0xFF00C853).withOpacity(0.5)
                   : Colors.transparent,
               width: 1,
@@ -369,5 +391,17 @@ class _MainLayoutState extends State<MainLayout> {
         ),
       ),
     );
+  }
+}
+
+// ============================================================
+// ✅ CLASSE POUR LA CORRECTION DE CONNEXION HTTPS (GEMINI)
+// ============================================================
+class MyHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    (context ??= SecurityContext.defaultContext)
+        .allowLegacyUnsafeRenegotiation = true;
+    return super.createHttpClient(context);
   }
 }

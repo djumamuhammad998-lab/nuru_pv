@@ -9,6 +9,7 @@ import '../../core/calculs/mppt_inverter_calc.dart';
 import '../../core/calculs/cable_protection_calc.dart';
 import '../../core/calculs/groupe_calculator.dart';
 import '../../core/services/pdf_service.dart';
+import '../../core/services/ai_service.dart'; // ✅ Import du service IA
 import '../../core/constants/calc_constants.dart';
 
 // ============================================================
@@ -37,6 +38,10 @@ class ResultatsPage extends StatefulWidget {
 
 class _ResultatsPageState extends State<ResultatsPage> {
   late Box _box;
+
+  // ✅ Variables pour l'IA
+  String _explicationIA = "Générez une explication pour voir le résumé.";
+  bool _isLoadingIA = false;
 
   EnergyResult? resEnergie;
   PvResult? resPv;
@@ -1182,6 +1187,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
             const SizedBox(height: 24),
 
+            // ==================== EXPLICATION IA ====================
+            _buildExplicationIA(context),
+
+            const SizedBox(height: 24),
+
             // ==================== OPTIMISATIONS ====================
             _buildOptimisationsCard(),
 
@@ -2061,6 +2071,99 @@ class _ResultatsPageState extends State<ResultatsPage> {
               child: Divider(thickness: 1),
             ),
             ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ✅ NOUVELLE CARTE POUR L'EXPLICATION IA
+  Widget _buildExplicationIA(BuildContext context) {
+    return Card(
+      elevation: 2,
+      shadowColor: Colors.black12,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.smart_toy, color: Color(0xFF1E3A5F), size: 22),
+                SizedBox(width: 10),
+                Text(
+                  'EXPLICATION DE L\'INSTALLATION',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1E3A5F),
+                  ),
+                ),
+              ],
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(thickness: 1),
+            ),
+
+            // Zone de texte pour l'explication
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.blue.shade200),
+              ),
+              child: _isLoadingIA
+                  ? const Center(child: CircularProgressIndicator())
+                  : Text(
+                      _explicationIA,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                        color: Colors.black87,
+                      ),
+                    ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Bouton pour générer l'explication
+            ElevatedButton.icon(
+              onPressed: () async {
+                setState(() => _isLoadingIA = true);
+                final text = await AiService.expliquerResultats(
+                  puissancePv: resPv?.puissancePvInstallee ?? 0,
+                  capaciteBatterie: resBatterie?.capaciteInstalleeWh ?? 0,
+                  autonomie: resBatterie?.autonomieReelleJours ?? 0,
+                  ville: _site?.nom ?? 'Inconnue',
+                  typeSysteme: _typeSysteme,
+                  secours: _secours,
+                  groupeApplicable: resGroupe?.applicable ?? false,
+                  puissanceGroupe: resGroupe?.puissanceConseilleeGen ?? 0,
+                  reseauApplicable:
+                      _typeSysteme == 'Hybride' && _secours.contains('Réseau'),
+                  // ✅ Ajout des paramètres manquants
+                  nombrePanneaux: resPv?.nombreModules ?? 0,
+                  typePanneau: moduleFinal?['nom'] ?? 'Standard',
+                  typeBatterie: batterieFinale?['nom'] ?? 'Standard',
+                  typeOnduleur: onduleurFinal?['nom'] ?? 'Standard',
+                  tensionBus: _tensionBus,
+                );
+                setState(() {
+                  _explicationIA = text;
+                  _isLoadingIA = false;
+                });
+              },
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Générer l\'explication avec l\'IA'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1E3A5F),
+                foregroundColor: Colors.white,
+              ),
+            ),
           ],
         ),
       ),
