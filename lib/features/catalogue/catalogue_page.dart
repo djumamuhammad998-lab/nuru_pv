@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../../core/constants/catalogue_defaut.dart';
 
 class CataloguePage extends StatefulWidget {
   const CataloguePage({super.key});
@@ -14,6 +15,45 @@ class _CataloguePageState extends State<CataloguePage> {
 
   String _recherche = '';
   String _categorieFiltre = 'Toutes';
+
+  // Structure hiérarchisée pour le formulaire
+  final Map<String, List<String>> famillesBatteries = {
+    'Plomb-Acide': ['AGM', 'Gel', 'OPzS', 'OPzV', 'Plomb ouvert'],
+    'Lithium-Ion': ['LiFePO4', 'NMC', 'NCA', 'LTO'],
+    'Nickel-Cadmium': ['NiCd'],
+    'Sodium-Ion': ['Sodium-Ion'],
+  };
+
+  // Dictionnaire des accessoires par type (C'est ce qui manquait)
+  final Map<String, List<String>> accessoiresParType = {
+    'Matériel de protection': [
+      'Fusibles DC',
+      'Disjoncteurs AC',
+      'Parafoudres',
+      'Interrupteurs-sectionneurs DC'
+    ],
+    'Câblage et connectique': [
+      'Câbles solaires DC (6mm², 10mm², 25mm²...)',
+      'Connecteurs MC4',
+      'Cosses de batterie',
+      'Barres de distribution (Busbars)'
+    ],
+    'Montage mécanique': [
+      'Rails de fixation',
+      'Boulonnerie / Vis / Chevilles',
+      'Boîtes de jonction'
+    ],
+    'Confort de l\'utilisateur': [
+      'Compteurs d\'énergie (Smart Meter)',
+      'Systèmes de monitoring (Wi-Fi Dongle)',
+      'Écrans d\'affichage LCD'
+    ],
+    'Spécifique Batteries': [
+      'Égaliseurs de charge (Battery Balancer)',
+      'Coffrets de batteries ventilés'
+    ],
+    'Autre (Saisie libre)': [],
+  };
 
   @override
   void initState() {
@@ -36,577 +76,8 @@ class _CataloguePageState extends State<CataloguePage> {
   }
 
   void _reinitialiserCatalogueBase() {
-    final demoData = [
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '30 Wc – 12 V (Petit kit)',
-        'marque': 'Générique',
-        'puissance': 30.0,
-        'voc': 21.5,
-        'vmp': 17.5,
-        'isc': 1.85,
-        'imp': 1.70,
-        'longueur': 0.45,
-        'surface': 0.28,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.37,
-        'specs': '30 Wc • Voc 21.5 V • Vmp 17.5 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '70 Wc – 12 V (Polycristallin)',
-        'marque': 'Générique',
-        'puissance': 70.0,
-        'voc': 21.8,
-        'vmp': 17.6,
-        'isc': 4.20,
-        'imp': 3.90,
-        'longueur': 0.75,
-        'surface': 0.48,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.37,
-        'specs': '70 Wc • Voc 21.8 V • Vmp 17.6 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '80 Wc – 12 V (Monocristallin)',
-        'marque': 'Générique',
-        'puissance': 80.0,
-        'voc': 22.0,
-        'vmp': 18.0,
-        'isc': 4.80,
-        'imp': 4.40,
-        'longueur': 0.82,
-        'surface': 0.52,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.37,
-        'specs': '80 Wc • Voc 22.0 V • Vmp 18.0 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '100 Wc – 12 V (36 cellules)',
-        'marque': 'Générique',
-        'puissance': 100.0,
-        'voc': 22.5,
-        'vmp': 18.5,
-        'isc': 6.1,
-        'imp': 5.4,
-        'longueur': 1.0,
-        'surface': 0.67,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.37,
-        'specs': '100 Wc • Voc 22.5 V • Vmp 18.5 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '330 Wc – Monocristallin',
-        'marque': 'Générique',
-        'puissance': 330.0,
-        'voc': 40.5,
-        'vmp': 33.5,
-        'isc': 9.8,
-        'imp': 9.5,
-        'longueur': 1.95,
-        'surface': 1.94,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.29,
-        'coefTempVmp': -0.35,
-        'specs': '330 Wc • Voc 40.5 V • Vmp 33.5 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '400 Wc – PERC',
-        'marque': 'Générique',
-        'puissance': 400.0,
-        'voc': 37.4,
-        'vmp': 31.0,
-        'isc': 13.7,
-        'imp': 12.9,
-        'longueur': 1.72,
-        'surface': 1.95,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.37,
-        'specs': '400 Wc • Voc 37.4 V • Vmp 31.0 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '450 Wc – PERC',
-        'marque': 'Générique',
-        'puissance': 450.0,
-        'voc': 41.4,
-        'vmp': 34.3,
-        'isc': 13.8,
-        'imp': 13.1,
-        'longueur': 1.87,
-        'surface': 2.1,
-        'noct': 45.0,
-        'coefTempPmax': -0.35,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.37,
-        'specs': '450 Wc • Voc 41.4 V • Vmp 34.3 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '500 Wc – Monocristallin',
-        'marque': 'Générique',
-        'puissance': 500.0,
-        'voc': 45.5,
-        'vmp': 38.0,
-        'isc': 13.9,
-        'imp': 13.2,
-        'longueur': 2.09,
-        'surface': 2.21,
-        'noct': 44.0,
-        'coefTempPmax': -0.34,
-        'coefTempVoc': -0.28,
-        'coefTempVmp': -0.35,
-        'specs': '500 Wc • Voc 45.5 V • Vmp 38.0 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '550 Wc – TOPCon',
-        'marque': 'Générique',
-        'puissance': 550.0,
-        'voc': 49.5,
-        'vmp': 41.5,
-        'isc': 14.0,
-        'imp': 13.25,
-        'longueur': 2.27,
-        'surface': 2.58,
-        'noct': 45.0,
-        'coefTempPmax': -0.34,
-        'coefTempVoc': -0.27,
-        'coefTempVmp': -0.33,
-        'specs': '550 Wc • Voc 49.5 V • Vmp 41.5 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Panneaux solaires',
-        'nom': '600 Wc – TOPCon',
-        'marque': 'Générique',
-        'puissance': 600.0,
-        'voc': 52.3,
-        'vmp': 43.5,
-        'isc': 14.5,
-        'imp': 13.8,
-        'longueur': 2.38,
-        'surface': 2.7,
-        'noct': 45.0,
-        'coefTempPmax': -0.34,
-        'coefTempVoc': -0.27,
-        'coefTempVmp': -0.33,
-        'specs': '600 Wc • Voc 52.3 V • Vmp 43.5 V',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'LiFePO4 12.8 V – 50 Ah',
-        'marque': 'Générique',
-        'technologie': 'LiFePO4',
-        'tension': 12.8,
-        'capacite': 50.0,
-        'specs': '12.8 V • 50 Ah • LiFePO4',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'LiFePO4 12.8 V – 100 Ah',
-        'marque': 'Générique',
-        'technologie': 'LiFePO4',
-        'tension': 12.8,
-        'capacite': 100.0,
-        'specs': '12.8 V • 100 Ah • LiFePO4',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'LiFePO4 12.8 V – 200 Ah',
-        'marque': 'Générique',
-        'technologie': 'LiFePO4',
-        'tension': 12.8,
-        'capacite': 200.0,
-        'specs': '12.8 V • 200 Ah • LiFePO4',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'LiFePO4 25.6 V – 100 Ah',
-        'marque': 'Générique',
-        'technologie': 'LiFePO4',
-        'tension': 25.6,
-        'capacite': 100.0,
-        'specs': '25.6 V • 100 Ah • LiFePO4',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'LiFePO4 51.2 V – 100 Ah',
-        'marque': 'Générique',
-        'technologie': 'LiFePO4',
-        'tension': 51.2,
-        'capacite': 100.0,
-        'specs': '51.2 V • 100 Ah • LiFePO4',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'LiFePO4 51.2 V – 200 Ah',
-        'marque': 'Générique',
-        'technologie': 'LiFePO4',
-        'tension': 51.2,
-        'capacite': 200.0,
-        'specs': '51.2 V • 200 Ah • LiFePO4',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'AGM / Gel 12 V – 50 Ah',
-        'marque': 'Générique',
-        'technologie': 'AGM',
-        'tension': 12.0,
-        'capacite': 50.0,
-        'specs': '12 V • 50 Ah • AGM/Gel',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'AGM / Gel 12 V – 70 Ah',
-        'marque': 'Générique',
-        'technologie': 'AGM',
-        'tension': 12.0,
-        'capacite': 70.0,
-        'specs': '12 V • 70 Ah • AGM/Gel',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'AGM / Gel 12 V – 100 Ah',
-        'marque': 'Générique',
-        'technologie': 'AGM',
-        'tension': 12.0,
-        'capacite': 100.0,
-        'specs': '12 V • 100 Ah • AGM/Gel',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'AGM / Gel 12 V – 200 Ah',
-        'marque': 'Générique',
-        'technologie': 'AGM',
-        'tension': 12.0,
-        'capacite': 200.0,
-        'specs': '12 V • 200 Ah • AGM/Gel',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'OPzS 2 V – 800 Ah',
-        'marque': 'Générique',
-        'technologie': 'OPzS',
-        'tension': 2.0,
-        'capacite': 800.0,
-        'specs': '2 V • 800 Ah • OPzS',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'OPzS 2 V – 1500 Ah',
-        'marque': 'Générique',
-        'technologie': 'OPzS',
-        'tension': 2.0,
-        'capacite': 1500.0,
-        'specs': '2 V • 1500 Ah • OPzS',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'OPzS 2 V – 3000 Ah',
-        'marque': 'HK MBOURDA',
-        'technologie': 'OPzS',
-        'tension': 2.0,
-        'capacite': 3000.0,
-        'specs': '2 V • 3000 Ah • OPzS',
-        'prix': '0'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'OPzV 2 V – 1000 Ah',
-        'marque': 'Générique',
-        'technologie': 'OPzV',
-        'tension': 2.0,
-        'capacite': 1000.0,
-        'specs': '2 V • 1000 Ah • OPzV',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'OPzV 2 V – 2000 Ah',
-        'marque': 'Générique',
-        'technologie': 'OPzV',
-        'tension': 2.0,
-        'capacite': 2000.0,
-        'specs': '2 V • 2000 Ah • OPzV',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'Plomb-Acide 12 V – 100 Ah',
-        'marque': 'Générique',
-        'technologie': 'Plomb-Acide',
-        'tension': 12.0,
-        'capacite': 100.0,
-        'specs': '12 V • 100 Ah • Plomb ouvert',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'Plomb-Calcium 12 V – 150 Ah',
-        'marque': 'Générique',
-        'technologie': 'Plomb-Calcium',
-        'tension': 12.0,
-        'capacite': 150.0,
-        'specs': '12 V • 150 Ah • Plomb-Calcium',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Batteries',
-        'nom': 'Sodium-Ion 12 V – 100 Ah',
-        'marque': 'Générique',
-        'technologie': 'Sodium-Ion',
-        'tension': 12.0,
-        'capacite': 100.0,
-        'specs': '12 V • 100 Ah • Sodium-Ion',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 12 V – 300 W',
-        'marque': 'Générique',
-        'tension': 12.0,
-        'puissance': 300.0,
-        'rendement': 0.88,
-        'courantChargeur': 20.0,
-        'specs': '12 V • 300 W continu • 20 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 12 V – 500 W',
-        'marque': 'Générique',
-        'tension': 12.0,
-        'puissance': 500.0,
-        'rendement': 0.88,
-        'courantChargeur': 20.0,
-        'specs': '12 V • 500 W continu • 20 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 12 V – 1000 W',
-        'marque': 'Générique',
-        'tension': 12.0,
-        'puissance': 1000.0,
-        'rendement': 0.88,
-        'courantChargeur': 30.0,
-        'specs': '12 V • 1000 W continu • 30 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 24 V – 1000 W',
-        'marque': 'Générique',
-        'tension': 24.0,
-        'puissance': 1000.0,
-        'rendement': 0.88,
-        'courantChargeur': 30.0,
-        'specs': '24 V • 1000 W continu • 30 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 24 V – 3000 W',
-        'marque': 'Générique',
-        'tension': 24.0,
-        'puissance': 3000.0,
-        'rendement': 0.88,
-        'courantChargeur': 60.0,
-        'specs': '24 V • 3000 W continu • 60 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 48 V – 3000 W',
-        'marque': 'Générique',
-        'tension': 48.0,
-        'puissance': 3000.0,
-        'rendement': 0.88,
-        'courantChargeur': 60.0,
-        'specs': '48 V • 3000 W continu • 60 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur 48 V – 5000 W',
-        'marque': 'Générique',
-        'tension': 48.0,
-        'puissance': 5000.0,
-        'rendement': 0.90,
-        'courantChargeur': 80.0,
-        'specs': '48 V • 5000 W continu • 80 A chargeur',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur hybride 3 kVA / 48 V',
-        'marque': 'Générique',
-        'tension': 48.0,
-        'puissance': 3000.0,
-        'rendement': 0.92,
-        'courantChargeur': 60.0,
-        'specs': '48 V • 3000 VA • MPPT 60A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur hybride 5 kVA / 48 V',
-        'marque': 'Growatt SPF 5000',
-        'tension': 48.0,
-        'puissance': 5000.0,
-        'rendement': 0.92,
-        'courantChargeur': 80.0,
-        'specs': '48 V • 5000 VA • MPPT 80A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Onduleurs',
-        'nom': 'Onduleur hybride 8 kVA / 48 V',
-        'marque': 'Générique',
-        'tension': 48.0,
-        'puissance': 8000.0,
-        'rendement': 0.93,
-        'courantChargeur': 120.0,
-        'specs': '48 V • 8000 VA • MPPT 120A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 75/15',
-        'marque': 'Générique',
-        'vMpptMax': 75.0,
-        'courant': 15.0,
-        'tensionMin': 15.0,
-        'stringsMax': 2,
-        'specs': 'Entrée PV max 75 V • Sortie 15 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 100/20',
-        'marque': 'Générique',
-        'vMpptMax': 100.0,
-        'courant': 20.0,
-        'tensionMin': 15.0,
-        'stringsMax': 3,
-        'specs': 'Entrée PV max 100 V • Sortie 20 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 100/30',
-        'marque': 'Générique',
-        'vMpptMax': 100.0,
-        'courant': 30.0,
-        'tensionMin': 15.0,
-        'stringsMax': 4,
-        'specs': 'Entrée PV max 100 V • Sortie 30 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 100/50',
-        'marque': 'Générique',
-        'vMpptMax': 100.0,
-        'courant': 50.0,
-        'tensionMin': 15.0,
-        'stringsMax': 4,
-        'specs': 'Entrée PV max 100 V • Sortie 50 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 150/35',
-        'marque': 'Générique',
-        'vMpptMax': 150.0,
-        'courant': 35.0,
-        'tensionMin': 15.0,
-        'stringsMax': 4,
-        'specs': 'Entrée PV max 150 V • Sortie 35 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 150/60',
-        'marque': 'Générique',
-        'vMpptMax': 150.0,
-        'courant': 60.0,
-        'tensionMin': 15.0,
-        'stringsMax': 6,
-        'specs': 'Entrée PV max 150 V • Sortie 60 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 150/100',
-        'marque': 'Générique',
-        'vMpptMax': 150.0,
-        'courant': 100.0,
-        'tensionMin': 15.0,
-        'stringsMax': 8,
-        'specs': 'Entrée PV max 150 V • Sortie 100 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 250/60',
-        'marque': 'Générique',
-        'vMpptMax': 250.0,
-        'courant': 60.0,
-        'tensionMin': 15.0,
-        'stringsMax': 6,
-        'specs': 'Entrée PV max 250 V • Sortie 60 A',
-        'prix': '—'
-      },
-      {
-        'categorie': 'Régulateurs',
-        'nom': 'MPPT 250/100',
-        'marque': 'Générique',
-        'vMpptMax': 250.0,
-        'courant': 100.0,
-        'tensionMin': 15.0,
-        'stringsMax': 10,
-        'specs': 'Entrée PV max 250 V • Sortie 100 A',
-        'prix': '—'
-      },
-    ];
+    // On utilise la liste définie dans catalogue_defaut.dart
+    final demoData = CatalogueDefaut.composants;
     _box.put('catalogue', demoData);
     setState(() => _catalogue = List.from(demoData));
   }
@@ -632,150 +103,396 @@ class _CataloguePageState extends State<CataloguePage> {
     }).toList();
   }
 
+  // ==================== AJOUT DYNAMIQUE ====================
+  // ==================== AJOUT DYNAMIQUE ====================
+  // ==================== AJOUT DYNAMIQUE ====================
   void _ouvrirDialogueAjout() {
     String categorie = 'Panneaux solaires';
+
+    // Contrôleurs communs
     final nomController = TextEditingController();
     final marqueController = TextEditingController();
-    final param1Controller = TextEditingController();
-    final param2Controller = TextEditingController();
-    final param3Controller = TextEditingController();
+    final prixController = TextEditingController(text: '0');
+
+    // Contrôleurs Batteries
+    String familleBatterie = 'Lithium-Ion';
+    String technoBatterie = 'LiFePO4';
+    final tensionBatController = TextEditingController();
+    final capaciteBatController = TextEditingController();
+
+    // Contrôleurs Panneaux
+    final puissanceController = TextEditingController();
+    final vocController = TextEditingController();
+    final vmpController = TextEditingController();
     final iscController = TextEditingController();
     final impController = TextEditingController();
     final surfaceController = TextEditingController();
     final coefVocController = TextEditingController(text: '-0.28');
     final coefVmpController = TextEditingController(text: '-0.37');
     final coefPmaxController = TextEditingController(text: '-0.35');
-    final prixController = TextEditingController(text: '0');
+
+    // Contrôleurs Onduleurs / Régulateurs
+    String tensionBusLiee = 'Auto';
+    final tensionOndController = TextEditingController();
+    final puissanceOndController = TextEditingController();
+    final rendementController = TextEditingController(text: '0.88');
+    final vMpptMaxController = TextEditingController();
+    final courantMpptController = TextEditingController();
+
+    // Contrôleurs Accessoires
+    String sousCategorieAccessoire = accessoiresParType.keys.first;
+    String nomAccessoireSelectionne =
+        accessoiresParType[sousCategorieAccessoire]!.isNotEmpty
+            ? accessoiresParType[sousCategorieAccessoire]!.first
+            : 'Autre (Saisie libre)';
+
+    final nomAccessoirePersonnaliseController = TextEditingController();
+    final descriptionAccessoireController = TextEditingController();
+    final quantiteAccessoireController = TextEditingController();
 
     showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setStateDialog) {
-            String label1 = 'Voc (V)';
-            String label2 = 'Vmp (V)';
-            String label3 = 'Puissance (Wc)';
-
-            if (categorie == 'Batteries') {
-              label1 = 'Tension nominale (V)';
-              label2 = 'Capacité (Ah)';
-              label3 = 'Énergie (kWh) - optionnel';
-            } else if (categorie == 'Onduleurs') {
-              label1 = 'Tension DC (V)';
-              label2 = 'Puissance continue (W)';
-              label3 = 'Rendement (ex: 0.88)';
-            } else if (categorie == 'Régulateurs') {
-              label1 = 'Tension PV max (V)';
-              label2 = 'Courant sortie (A)';
-              label3 = 'Tension bus (V)';
-            }
-
             return AlertDialog(
               title: const Text('Ajouter un équipement personnalisé'),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DropdownButtonFormField<String>(
-                      value: categorie,
-                      decoration: const InputDecoration(
-                          labelText: 'Catégorie', border: OutlineInputBorder()),
-                      items: [
-                        'Panneaux solaires',
-                        'Batteries',
-                        'Onduleurs',
-                        'Régulateurs',
-                        'Accessoires'
-                      ]
-                          .map(
-                              (c) => DropdownMenuItem(value: c, child: Text(c)))
-                          .toList(),
-                      onChanged: (val) =>
-                          setStateDialog(() => categorie = val!),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: nomController,
+                child: SizedBox(
+                  width: MediaQuery.of(context).size.width < 520
+                      ? double.maxFinite
+                      : 450,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        value: categorie,
                         decoration: const InputDecoration(
-                            labelText: 'Nom de l\'équipement',
-                            border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: marqueController,
-                        decoration: const InputDecoration(
-                            labelText: 'Marque', border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: param1Controller,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                            labelText: label1,
-                            border: const OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: param2Controller,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                            labelText: label2,
-                            border: const OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: param3Controller,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                            labelText: label3,
-                            border: const OutlineInputBorder())),
-                    if (categorie == 'Panneaux solaires') ...[
+                            labelText: 'Catégorie',
+                            border: OutlineInputBorder()),
+                        items: [
+                          'Panneaux solaires',
+                          'Batteries',
+                          'Onduleurs',
+                          'Régulateurs',
+                          'Accessoires'
+                        ]
+                            .map((c) =>
+                                DropdownMenuItem(value: c, child: Text(c)))
+                            .toList(),
+                        onChanged: (val) =>
+                            setStateDialog(() => categorie = val!),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Si ce n'est pas un accessoire, on affiche un simple champ texte
+                      if (categorie != 'Accessoires')
+                        TextField(
+                            controller: nomController,
+                            decoration: const InputDecoration(
+                                labelText: 'Nom de l\'équipement',
+                                border: OutlineInputBorder())),
+
                       const SizedBox(height: 10),
                       TextField(
-                          controller: iscController,
-                          keyboardType: TextInputType.number,
+                          controller: marqueController,
                           decoration: const InputDecoration(
-                              labelText: 'Isc - Courant de court-circuit (A)',
+                              labelText: 'Marque',
                               border: OutlineInputBorder())),
                       const SizedBox(height: 10),
-                      TextField(
-                          controller: impController,
-                          keyboardType: TextInputType.number,
+
+                      // ================= BATTERIES =================
+                      if (categorie == 'Batteries') ...[
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: familleBatterie,
                           decoration: const InputDecoration(
-                              labelText: 'Imp - Courant max (A)',
-                              border: OutlineInputBorder())),
+                              labelText: 'Famille',
+                              border: OutlineInputBorder()),
+                          items: famillesBatteries.keys
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) {
+                            setStateDialog(() {
+                              familleBatterie = val!;
+                              technoBatterie =
+                                  famillesBatteries[familleBatterie]!.first;
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: technoBatterie,
+                          decoration: const InputDecoration(
+                              labelText: 'Technologie',
+                              border: OutlineInputBorder()),
+                          items: famillesBatteries[familleBatterie]!
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => technoBatterie = val!),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: tensionBatController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Tension nominale (V)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: capaciteBatController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Capacité (Ah)',
+                                border: OutlineInputBorder())),
+                      ],
+
+                      // ================= PANNEAUX =================
+                      if (categorie == 'Panneaux solaires') ...[
+                        TextField(
+                            controller: puissanceController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Puissance (Wc)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                                child: TextField(
+                                    controller: vocController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Voc (V)',
+                                        border: OutlineInputBorder()))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: TextField(
+                                    controller: vmpController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Vmp (V)',
+                                        border: OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                                child: TextField(
+                                    controller: iscController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Isc (A)',
+                                        border: OutlineInputBorder()))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: TextField(
+                                    controller: impController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Imp (A)',
+                                        border: OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: surfaceController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Surface (m²)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                                child: TextField(
+                                    controller: coefVocController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Coef Voc (%/°C)',
+                                        border: OutlineInputBorder()))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: TextField(
+                                    controller: coefVmpController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Coef Vmp (%/°C)',
+                                        border: OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: coefPmaxController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Coef Pmax (%/°C)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: tensionBusLiee,
+                          decoration: const InputDecoration(
+                              labelText: 'Tension de bus ciblée',
+                              border: OutlineInputBorder()),
+                          items: ['Auto', '12', '24', '48']
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => tensionBusLiee = val!),
+                        ),
+                      ],
+
+                      // ================= ONDULEURS =================
+                      if (categorie == 'Onduleurs') ...[
+                        TextField(
+                            controller: tensionOndController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Tension DC (V)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: puissanceOndController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Puissance continue (W)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: rendementController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Rendement (ex: 0.88)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: tensionBusLiee,
+                          decoration: const InputDecoration(
+                              labelText: 'Compatible avec bus (V)',
+                              border: OutlineInputBorder()),
+                          items: ['Auto', '12', '24', '48']
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => tensionBusLiee = val!),
+                        ),
+                      ],
+
+                      // ================= RÉGULATEURS =================
+                      if (categorie == 'Régulateurs') ...[
+                        TextField(
+                            controller: vMpptMaxController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Tension PV max (V)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: courantMpptController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Courant sortie (A)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: tensionBusLiee,
+                          decoration: const InputDecoration(
+                              labelText: 'Compatible avec bus (V)',
+                              border: OutlineInputBorder()),
+                          items: ['Auto', '12', '24', '48']
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => tensionBusLiee = val!),
+                        ),
+                      ],
+
+                      // ================= ACCESSOIRES =================
+                      if (categorie == 'Accessoires') ...[
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: sousCategorieAccessoire,
+                          decoration: const InputDecoration(
+                              labelText: 'Type d\'accessoire',
+                              border: OutlineInputBorder()),
+                          items: accessoiresParType.keys
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) {
+                            setStateDialog(() {
+                              sousCategorieAccessoire = val!;
+                              final noms =
+                                  accessoiresParType[sousCategorieAccessoire] ??
+                                      [];
+                              nomAccessoireSelectionne =
+                                  noms.isNotEmpty ? noms.first : '';
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Condition pour afficher soit la liste déroulante, soit le champ texte libre
+                        if (sousCategorieAccessoire == 'Autre (Saisie libre)')
+                          TextField(
+                              controller: nomAccessoirePersonnaliseController,
+                              decoration: const InputDecoration(
+                                  labelText:
+                                      'Nom de l\'équipement (Saisie libre)',
+                                  border: OutlineInputBorder()))
+                        else
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            value: nomAccessoireSelectionne,
+                            decoration: const InputDecoration(
+                                labelText: 'Nom de l\'équipement',
+                                border: OutlineInputBorder()),
+                            items: accessoiresParType[sousCategorieAccessoire]!
+                                .map((e) =>
+                                    DropdownMenuItem(value: e, child: Text(e)))
+                                .toList(),
+                            onChanged: (val) => setStateDialog(
+                                () => nomAccessoireSelectionne = val!),
+                          ),
+
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: descriptionAccessoireController,
+                            decoration: const InputDecoration(
+                                labelText:
+                                    'Détails techniques (ex: 15A, 6mm²...)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: quantiteAccessoireController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText:
+                                    'Quantité / Longueur (ex: 10 mètres, 5 unités)',
+                                border: OutlineInputBorder())),
+                      ],
+                      // =========================================================
+
                       const SizedBox(height: 10),
                       TextField(
-                          controller: surfaceController,
-                          keyboardType: TextInputType.number,
+                          controller: prixController,
                           decoration: const InputDecoration(
-                              labelText: 'Surface unitaire (m²)',
-                              border: OutlineInputBorder())),
-                      const SizedBox(height: 10),
-                      TextField(
-                          controller: coefPmaxController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              labelText: 'Coeff. Temp Pmax (%/°C)',
-                              border: OutlineInputBorder())),
-                      const SizedBox(height: 10),
-                      TextField(
-                          controller: coefVocController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              labelText: 'Coeff. Temp Voc (%/°C)',
-                              border: OutlineInputBorder())),
-                      const SizedBox(height: 10),
-                      TextField(
-                          controller: coefVmpController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              labelText: 'Coeff. Temp Vmp (%/°C)',
+                              labelText: 'Prix (optionnel)',
                               border: OutlineInputBorder())),
                     ],
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: prixController,
-                        decoration: const InputDecoration(
-                            labelText: 'Prix (optionnel)',
-                            border: OutlineInputBorder())),
-                  ],
+                  ),
                 ),
               ),
               actions: [
@@ -786,11 +503,18 @@ class _CataloguePageState extends State<CataloguePage> {
                   style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF00C853)),
                   onPressed: () {
-                    if (nomController.text.isEmpty) return;
+                    // Récupération du nom final
+                    String nomFinal = categorie == 'Accessoires'
+                        ? (sousCategorieAccessoire == 'Autre (Saisie libre)'
+                            ? nomAccessoirePersonnaliseController.text
+                            : nomAccessoireSelectionne)
+                        : nomController.text;
+
+                    if (nomFinal.isEmpty) return;
 
                     Map<String, dynamic> nouvelEquipement = {
                       'categorie': categorie,
-                      'nom': nomController.text,
+                      'nom': nomFinal,
                       'marque': marqueController.text.isEmpty
                           ? '—'
                           : marqueController.text,
@@ -798,54 +522,73 @@ class _CataloguePageState extends State<CataloguePage> {
                     };
 
                     if (categorie == 'Panneaux solaires') {
-                      nouvelEquipement['puissance'] =
-                          double.tryParse(param3Controller.text) ?? 0.0;
-                      nouvelEquipement['voc'] =
-                          double.tryParse(param1Controller.text) ?? 0.0;
-                      nouvelEquipement['vmp'] =
-                          double.tryParse(param2Controller.text) ?? 0.0;
-                      nouvelEquipement['isc'] =
-                          double.tryParse(iscController.text) ?? 0.0;
-                      nouvelEquipement['imp'] =
-                          double.tryParse(impController.text) ?? 0.0;
-                      nouvelEquipement['surface'] =
-                          double.tryParse(surfaceController.text) ?? 1.95;
-                      nouvelEquipement['longueur'] = 1.956;
-                      nouvelEquipement['noct'] = 45.0;
-                      nouvelEquipement['coefTempPmax'] =
-                          double.tryParse(coefPmaxController.text) ?? -0.35;
-                      nouvelEquipement['coefTempVoc'] =
-                          double.tryParse(coefVocController.text) ?? -0.28;
-                      nouvelEquipement['coefTempVmp'] =
-                          double.tryParse(coefVmpController.text) ?? -0.37;
-                      nouvelEquipement['specs'] =
-                          'Voc ${nouvelEquipement['voc']} V • Vmp ${nouvelEquipement['vmp']} V • ${nouvelEquipement['puissance']} Wc';
+                      nouvelEquipement.addAll({
+                        'puissance':
+                            double.tryParse(puissanceController.text) ?? 0.0,
+                        'voc': double.tryParse(vocController.text) ?? 0.0,
+                        'vmp': double.tryParse(vmpController.text) ?? 0.0,
+                        'isc': double.tryParse(iscController.text) ?? 0.0,
+                        'imp': double.tryParse(impController.text) ?? 0.0,
+                        'surface':
+                            double.tryParse(surfaceController.text) ?? 1.95,
+                        'longueur': 1.956,
+                        'noct': 45.0,
+                        'coefTempPmax':
+                            double.tryParse(coefPmaxController.text) ?? -0.35,
+                        'coefTempVoc':
+                            double.tryParse(coefVocController.text) ?? -0.28,
+                        'coefTempVmp':
+                            double.tryParse(coefVmpController.text) ?? -0.37,
+                        'tensionBusLiee': tensionBusLiee,
+                        'specs':
+                            '${puissanceController.text} Wc • Voc ${vocController.text} V • Vmp ${vmpController.text} V',
+                      });
                     } else if (categorie == 'Batteries') {
-                      nouvelEquipement['tension'] =
-                          double.tryParse(param1Controller.text) ?? 12.0;
-                      nouvelEquipement['capacite'] =
-                          double.tryParse(param2Controller.text) ?? 100.0;
-                      nouvelEquipement['specs'] =
-                          '${nouvelEquipement['tension']} V • ${nouvelEquipement['capacite']} Ah';
+                      nouvelEquipement.addAll({
+                        'famille': familleBatterie,
+                        'technologie': technoBatterie,
+                        'tension':
+                            double.tryParse(tensionBatController.text) ?? 12.0,
+                        'capacite':
+                            double.tryParse(capaciteBatController.text) ??
+                                100.0,
+                        'specs':
+                            '$technoBatterie • ${tensionBatController.text} V • ${capaciteBatController.text} Ah',
+                      });
                     } else if (categorie == 'Onduleurs') {
-                      nouvelEquipement['tension'] =
-                          double.tryParse(param1Controller.text) ?? 48.0;
-                      nouvelEquipement['puissance'] =
-                          double.tryParse(param2Controller.text) ?? 3000.0;
-                      nouvelEquipement['rendement'] =
-                          double.tryParse(param3Controller.text) ?? 0.88;
-                      nouvelEquipement['courantChargeur'] = 30.0;
-                      nouvelEquipement['specs'] =
-                          'Entrée ${nouvelEquipement['tension']} V • Sortie ${nouvelEquipement['puissance']} W';
+                      nouvelEquipement.addAll({
+                        'tension':
+                            double.tryParse(tensionOndController.text) ?? 48.0,
+                        'puissance':
+                            double.tryParse(puissanceOndController.text) ??
+                                3000.0,
+                        'rendement':
+                            double.tryParse(rendementController.text) ?? 0.88,
+                        'courantChargeur': 30.0,
+                        'tensionBusLiee': tensionBusLiee,
+                        'specs':
+                            '${tensionOndController.text} V • ${puissanceOndController.text} W',
+                      });
                     } else if (categorie == 'Régulateurs') {
-                      nouvelEquipement['vMpptMax'] =
-                          double.tryParse(param1Controller.text) ?? 150.0;
-                      nouvelEquipement['courant'] =
-                          double.tryParse(param2Controller.text) ?? 60.0;
-                      nouvelEquipement['tensionMin'] = 15.0;
-                      nouvelEquipement['stringsMax'] = 4;
-                      nouvelEquipement['specs'] =
-                          'Entrée max ${nouvelEquipement['vMpptMax']} V • Sortie ${nouvelEquipement['courant']} A';
+                      nouvelEquipement.addAll({
+                        'vMpptMax':
+                            double.tryParse(vMpptMaxController.text) ?? 150.0,
+                        'courant':
+                            double.tryParse(courantMpptController.text) ?? 60.0,
+                        'tensionMin': 15.0,
+                        'stringsMax': 4,
+                        'tensionBusLiee': tensionBusLiee,
+                        'specs':
+                            'Entrée max ${vMpptMaxController.text} V • Sortie ${courantMpptController.text} A',
+                      });
+                    } else if (categorie == 'Accessoires') {
+                      nouvelEquipement.addAll({
+                        'sousCategorie': sousCategorieAccessoire,
+                        'description': descriptionAccessoireController.text,
+                        'quantite': quantiteAccessoireController.text,
+                        'specs':
+                            '${quantiteAccessoireController.text} • ${descriptionAccessoireController.text}',
+                      });
                     }
 
                     final currentCatalogue =
@@ -868,8 +611,10 @@ class _CataloguePageState extends State<CataloguePage> {
     );
   }
 
+  // ==================== MODIFICATION DYNAMIQUE ====================
   void _ouvrirDialogueModification(Map<String, dynamic> equipement) {
     String categorie = equipement['categorie'] ?? 'Panneaux solaires';
+
     final nomController =
         TextEditingController(text: equipement['nom']?.toString() ?? '');
     final marqueController =
@@ -877,35 +622,32 @@ class _CataloguePageState extends State<CataloguePage> {
     final prixController =
         TextEditingController(text: equipement['prix']?.toString() ?? '0');
 
-    String val1 = '', val2 = '', val3 = '';
-    if (categorie == 'Panneaux solaires') {
-      val1 = (equipement['voc'] ?? '').toString();
-      val2 = (equipement['vmp'] ?? '').toString();
-      val3 = (equipement['puissance'] ?? '').toString();
-    } else if (categorie == 'Batteries') {
-      val1 = (equipement['tension'] ?? '').toString();
-      val2 = (equipement['capacite'] ?? '').toString();
-      val3 = '';
-    } else if (categorie == 'Onduleurs') {
-      val1 = (equipement['tension'] ?? '').toString();
-      val2 = (equipement['puissance'] ?? '').toString();
-      val3 = (equipement['rendement'] ?? '').toString();
-    } else if (categorie == 'Régulateurs') {
-      val1 = (equipement['vMpptMax'] ?? '').toString();
-      val2 = (equipement['courant'] ?? '').toString();
-      val3 = '';
-    }
-    final param1Controller = TextEditingController(text: val1);
-    final param2Controller = TextEditingController(text: val2);
-    final param3Controller = TextEditingController(text: val3);
+    // Batteries
+    String familleBatterie = equipement['famille'] ?? 'Lithium-Ion';
+    String technoBatterie = equipement['technologie'] ?? 'LiFePO4';
+    if (!famillesBatteries.containsKey(familleBatterie))
+      familleBatterie = 'Lithium-Ion';
+    if (!famillesBatteries[familleBatterie]!.contains(technoBatterie))
+      technoBatterie = famillesBatteries[familleBatterie]!.first;
 
+    final tensionBatController =
+        TextEditingController(text: (equipement['tension'] ?? '').toString());
+    final capaciteBatController =
+        TextEditingController(text: (equipement['capacite'] ?? '').toString());
+
+    // Panneaux
+    final puissanceController =
+        TextEditingController(text: (equipement['puissance'] ?? '').toString());
+    final vocController =
+        TextEditingController(text: (equipement['voc'] ?? '').toString());
+    final vmpController =
+        TextEditingController(text: (equipement['vmp'] ?? '').toString());
     final iscController =
         TextEditingController(text: (equipement['isc'] ?? '').toString());
     final impController =
         TextEditingController(text: (equipement['imp'] ?? '').toString());
     final surfaceController =
         TextEditingController(text: (equipement['surface'] ?? '').toString());
-
     final coefVocController = TextEditingController(
         text: (equipement['coefTempVoc'] ?? '-0.28').toString());
     final coefVmpController = TextEditingController(
@@ -913,124 +655,373 @@ class _CataloguePageState extends State<CataloguePage> {
     final coefPmaxController = TextEditingController(
         text: (equipement['coefTempPmax'] ?? '-0.35').toString());
 
+    // Onduleurs / Régulateurs
+    String tensionBusLiee = equipement['tensionBusLiee'] ?? 'Auto';
+    final tensionOndController =
+        TextEditingController(text: (equipement['tension'] ?? '').toString());
+    final puissanceOndController =
+        TextEditingController(text: (equipement['puissance'] ?? '').toString());
+    final rendementController = TextEditingController(
+        text: (equipement['rendement'] ?? '0.88').toString());
+    final vMpptMaxController =
+        TextEditingController(text: (equipement['vMpptMax'] ?? '').toString());
+    final courantMpptController =
+        TextEditingController(text: (equipement['courant'] ?? '').toString());
+
+    // Accessoires
+    String sousCategorieAccessoire =
+        (equipement['sousCategorie'] ?? accessoiresParType.keys.first)
+            .toString();
+    // Anciennes données : 'Autre' devient 'Autre (Saisie libre)'
+    if (sousCategorieAccessoire == 'Autre') {
+      sousCategorieAccessoire = 'Autre (Saisie libre)';
+    }
+    if (!accessoiresParType.containsKey(sousCategorieAccessoire)) {
+      sousCategorieAccessoire = 'Autre (Saisie libre)';
+    }
+    final nomAccessoirePersonnaliseController = TextEditingController(
+        text: sousCategorieAccessoire == 'Autre (Saisie libre)'
+            ? (equipement['nom']?.toString() ?? '')
+            : '');
+    final nomsPossibles = accessoiresParType[sousCategorieAccessoire] ?? [];
+    String nomAccessoireSelectionne = (equipement['nom'] ?? '').toString();
+    if (nomsPossibles.isNotEmpty &&
+        !nomsPossibles.contains(nomAccessoireSelectionne)) {
+      nomAccessoireSelectionne = nomsPossibles.first;
+    }
+    final descriptionAccessoireController = TextEditingController(
+        text: equipement['description']?.toString() ?? '');
+    final quantiteAccessoireController =
+        TextEditingController(text: equipement['quantite']?.toString() ?? '');
+
     showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setStateDialog) {
-            String label1 = 'Voc (V)';
-            String label2 = 'Vmp (V)';
-            String label3 = 'Puissance (Wc)';
-
-            if (categorie == 'Batteries') {
-              label1 = 'Tension nominale (V)';
-              label2 = 'Capacité (Ah)';
-              label3 = 'Énergie (kWh) - optionnel';
-            } else if (categorie == 'Onduleurs') {
-              label1 = 'Tension DC (V)';
-              label2 = 'Puissance continue (W)';
-              label3 = 'Rendement (ex: 0.88)';
-            } else if (categorie == 'Régulateurs') {
-              label1 = 'Tension PV max (V)';
-              label2 = 'Courant sortie (A)';
-              label3 = 'Tension bus (V)';
-            }
-
             return AlertDialog(
               title: const Text('Modifier un équipement'),
               content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                        controller: TextEditingController(text: categorie),
-                        enabled: false,
-                        decoration: const InputDecoration(
-                            labelText: 'Catégorie',
-                            border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: nomController,
-                        decoration: const InputDecoration(
-                            labelText: 'Nom de l\'équipement',
-                            border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: marqueController,
-                        decoration: const InputDecoration(
-                            labelText: 'Marque', border: OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: param1Controller,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                            labelText: label1,
-                            border: const OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: param2Controller,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                            labelText: label2,
-                            border: const OutlineInputBorder())),
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: param3Controller,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                            labelText: label3,
-                            border: const OutlineInputBorder())),
-                    if (categorie == 'Panneaux solaires') ...[
-                      const SizedBox(height: 10),
+                child: SizedBox(
+                  width: MediaQuery.of(context).size.width < 520
+                      ? double.maxFinite
+                      : 450,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       TextField(
-                          controller: iscController,
-                          keyboardType: TextInputType.number,
+                          controller: TextEditingController(text: categorie),
+                          enabled: false,
                           decoration: const InputDecoration(
-                              labelText: 'Isc - Courant de court-circuit (A)',
+                              labelText: 'Catégorie',
                               border: OutlineInputBorder())),
                       const SizedBox(height: 10),
-                      TextField(
-                          controller: impController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              labelText: 'Imp - Courant max (A)',
-                              border: OutlineInputBorder())),
+
+                      // Si ce n'est pas un accessoire, on affiche un simple champ texte
+                      if (categorie != 'Accessoires')
+                        TextField(
+                            controller: nomController,
+                            decoration: const InputDecoration(
+                                labelText: 'Nom de l\'équipement',
+                                border: OutlineInputBorder())),
+
                       const SizedBox(height: 10),
                       TextField(
-                          controller: surfaceController,
-                          keyboardType: TextInputType.number,
+                          controller: marqueController,
                           decoration: const InputDecoration(
-                              labelText: 'Surface unitaire (m²)',
+                              labelText: 'Marque',
                               border: OutlineInputBorder())),
                       const SizedBox(height: 10),
-                      TextField(
-                          controller: coefPmaxController,
-                          keyboardType: TextInputType.number,
+
+                      // ================= BATTERIES =================
+                      if (categorie == 'Batteries') ...[
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: familleBatterie,
                           decoration: const InputDecoration(
-                              labelText: 'Coeff. Temp Pmax (%/°C)',
-                              border: OutlineInputBorder())),
+                              labelText: 'Famille',
+                              border: OutlineInputBorder()),
+                          items: famillesBatteries.keys
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) {
+                            setStateDialog(() {
+                              familleBatterie = val!;
+                              technoBatterie =
+                                  famillesBatteries[familleBatterie]!.first;
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: technoBatterie,
+                          decoration: const InputDecoration(
+                              labelText: 'Technologie',
+                              border: OutlineInputBorder()),
+                          items: famillesBatteries[familleBatterie]!
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => technoBatterie = val!),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: tensionBatController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Tension nominale (V)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: capaciteBatController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Capacité (Ah)',
+                                border: OutlineInputBorder())),
+                      ],
+
+                      // ================= PANNEAUX =================
+                      if (categorie == 'Panneaux solaires') ...[
+                        TextField(
+                            controller: puissanceController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Puissance (Wc)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                                child: TextField(
+                                    controller: vocController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Voc (V)',
+                                        border: OutlineInputBorder()))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: TextField(
+                                    controller: vmpController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Vmp (V)',
+                                        border: OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                                child: TextField(
+                                    controller: iscController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Isc (A)',
+                                        border: OutlineInputBorder()))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: TextField(
+                                    controller: impController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Imp (A)',
+                                        border: OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: surfaceController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Surface (m²)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                                child: TextField(
+                                    controller: coefVocController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Coef Voc (%/°C)',
+                                        border: OutlineInputBorder()))),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: TextField(
+                                    controller: coefVmpController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Coef Vmp (%/°C)',
+                                        border: OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: coefPmaxController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Coef Pmax (%/°C)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: tensionBusLiee,
+                          decoration: const InputDecoration(
+                              labelText: 'Tension de bus ciblée',
+                              border: OutlineInputBorder()),
+                          items: ['Auto', '12', '24', '48']
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => tensionBusLiee = val!),
+                        ),
+                      ],
+
+                      // ================= ONDULEURS =================
+                      if (categorie == 'Onduleurs') ...[
+                        TextField(
+                            controller: tensionOndController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Tension DC (V)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: puissanceOndController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Puissance continue (W)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: rendementController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Rendement (ex: 0.88)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: tensionBusLiee,
+                          decoration: const InputDecoration(
+                              labelText: 'Compatible avec bus (V)',
+                              border: OutlineInputBorder()),
+                          items: ['Auto', '12', '24', '48']
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => tensionBusLiee = val!),
+                        ),
+                      ],
+
+                      // ================= RÉGULATEURS =================
+                      if (categorie == 'Régulateurs') ...[
+                        TextField(
+                            controller: vMpptMaxController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Tension PV max (V)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: courantMpptController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Courant sortie (A)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: tensionBusLiee,
+                          decoration: const InputDecoration(
+                              labelText: 'Compatible avec bus (V)',
+                              border: OutlineInputBorder()),
+                          items: ['Auto', '12', '24', '48']
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) =>
+                              setStateDialog(() => tensionBusLiee = val!),
+                        ),
+                      ],
+
+                      // ================= ACCESSOIRES =================
+                      if (categorie == 'Accessoires') ...[
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          value: sousCategorieAccessoire,
+                          decoration: const InputDecoration(
+                              labelText: 'Type d\'accessoire',
+                              border: OutlineInputBorder()),
+                          items: accessoiresParType.keys
+                              .map((e) =>
+                                  DropdownMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          onChanged: (val) {
+                            setStateDialog(() {
+                              sousCategorieAccessoire = val!;
+                              final noms =
+                                  accessoiresParType[sousCategorieAccessoire] ??
+                                      [];
+                              nomAccessoireSelectionne =
+                                  noms.isNotEmpty ? noms.first : '';
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        if (sousCategorieAccessoire == 'Autre (Saisie libre)')
+                          TextField(
+                              controller: nomAccessoirePersonnaliseController,
+                              decoration: const InputDecoration(
+                                  labelText:
+                                      'Nom de l\'équipement (Saisie libre)',
+                                  border: OutlineInputBorder()))
+                        else
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            value: nomAccessoireSelectionne,
+                            decoration: const InputDecoration(
+                                labelText: 'Nom de l\'équipement',
+                                border: OutlineInputBorder()),
+                            items:
+                                (accessoiresParType[sousCategorieAccessoire] ??
+                                        [])
+                                    .map((e) => DropdownMenuItem(
+                                        value: e, child: Text(e)))
+                                    .toList(),
+                            onChanged: (val) => setStateDialog(
+                                () => nomAccessoireSelectionne = val!),
+                          ),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: descriptionAccessoireController,
+                            decoration: const InputDecoration(
+                                labelText:
+                                    'Détails techniques (ex: 15A, 6mm²...)',
+                                border: OutlineInputBorder())),
+                        const SizedBox(height: 10),
+                        TextField(
+                            controller: quantiteAccessoireController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText:
+                                    'Quantité / Longueur (ex: 10 mètres, 5 unités)',
+                                border: OutlineInputBorder())),
+                      ],
+
                       const SizedBox(height: 10),
                       TextField(
-                          controller: coefVocController,
-                          keyboardType: TextInputType.number,
+                          controller: prixController,
                           decoration: const InputDecoration(
-                              labelText: 'Coeff. Temp Voc (%/°C)',
-                              border: OutlineInputBorder())),
-                      const SizedBox(height: 10),
-                      TextField(
-                          controller: coefVmpController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              labelText: 'Coeff. Temp Vmp (%/°C)',
+                              labelText: 'Prix (optionnel)',
                               border: OutlineInputBorder())),
                     ],
-                    const SizedBox(height: 10),
-                    TextField(
-                        controller: prixController,
-                        decoration: const InputDecoration(
-                            labelText: 'Prix (optionnel)',
-                            border: OutlineInputBorder())),
-                  ],
+                  ),
                 ),
               ),
               actions: [
@@ -1041,11 +1032,16 @@ class _CataloguePageState extends State<CataloguePage> {
                   style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF00C853)),
                   onPressed: () {
-                    if (nomController.text.isEmpty) return;
+                    String nomFinal = categorie == 'Accessoires'
+                        ? (sousCategorieAccessoire == 'Autre (Saisie libre)'
+                            ? nomAccessoirePersonnaliseController.text
+                            : nomAccessoireSelectionne)
+                        : nomController.text;
+                    if (nomFinal.isEmpty) return;
 
                     Map<String, dynamic> equipementModifie = {
                       'categorie': categorie,
-                      'nom': nomController.text,
+                      'nom': nomFinal,
                       'marque': marqueController.text.isEmpty
                           ? '—'
                           : marqueController.text,
@@ -1053,58 +1049,74 @@ class _CataloguePageState extends State<CataloguePage> {
                     };
 
                     if (categorie == 'Panneaux solaires') {
-                      equipementModifie['puissance'] =
-                          double.tryParse(param3Controller.text) ?? 0.0;
-                      equipementModifie['voc'] =
-                          double.tryParse(param1Controller.text) ?? 0.0;
-                      equipementModifie['vmp'] =
-                          double.tryParse(param2Controller.text) ?? 0.0;
-                      equipementModifie['isc'] =
-                          double.tryParse(iscController.text) ?? 0.0;
-                      equipementModifie['imp'] =
-                          double.tryParse(impController.text) ?? 0.0;
-                      equipementModifie['surface'] =
-                          double.tryParse(surfaceController.text) ?? 1.95;
-                      equipementModifie['longueur'] =
-                          equipement['longueur'] ?? 1.72;
-                      equipementModifie['noct'] = equipement['noct'] ?? 45.0;
-                      equipementModifie['coefTempPmax'] =
-                          double.tryParse(coefPmaxController.text) ?? -0.35;
-                      equipementModifie['coefTempVoc'] =
-                          double.tryParse(coefVocController.text) ?? -0.28;
-                      equipementModifie['coefTempVmp'] =
-                          double.tryParse(coefVmpController.text) ?? -0.37;
-                      equipementModifie['specs'] =
-                          'Voc ${equipementModifie['voc']} V • Vmp ${equipementModifie['vmp']} V • ${equipementModifie['puissance']} Wc';
+                      equipementModifie.addAll({
+                        'puissance':
+                            double.tryParse(puissanceController.text) ?? 0.0,
+                        'voc': double.tryParse(vocController.text) ?? 0.0,
+                        'vmp': double.tryParse(vmpController.text) ?? 0.0,
+                        'isc': double.tryParse(iscController.text) ?? 0.0,
+                        'imp': double.tryParse(impController.text) ?? 0.0,
+                        'surface':
+                            double.tryParse(surfaceController.text) ?? 1.95,
+                        'longueur': equipement['longueur'] ?? 1.956,
+                        'noct': equipement['noct'] ?? 45.0,
+                        'coefTempPmax':
+                            double.tryParse(coefPmaxController.text) ?? -0.35,
+                        'coefTempVoc':
+                            double.tryParse(coefVocController.text) ?? -0.28,
+                        'coefTempVmp':
+                            double.tryParse(coefVmpController.text) ?? -0.37,
+                        'tensionBusLiee': tensionBusLiee,
+                        'specs':
+                            '${puissanceController.text} Wc • Voc ${vocController.text} V • Vmp ${vmpController.text} V',
+                      });
                     } else if (categorie == 'Batteries') {
-                      equipementModifie['tension'] =
-                          double.tryParse(param1Controller.text) ?? 12.0;
-                      equipementModifie['capacite'] =
-                          double.tryParse(param2Controller.text) ?? 100.0;
-                      equipementModifie['specs'] =
-                          '${equipementModifie['tension']} V • ${equipementModifie['capacite']} Ah';
+                      equipementModifie.addAll({
+                        'famille': familleBatterie,
+                        'technologie': technoBatterie,
+                        'tension':
+                            double.tryParse(tensionBatController.text) ?? 12.0,
+                        'capacite':
+                            double.tryParse(capaciteBatController.text) ??
+                                100.0,
+                        'specs':
+                            '$technoBatterie • ${tensionBatController.text} V • ${capaciteBatController.text} Ah',
+                      });
                     } else if (categorie == 'Onduleurs') {
-                      equipementModifie['tension'] =
-                          double.tryParse(param1Controller.text) ?? 48.0;
-                      equipementModifie['puissance'] =
-                          double.tryParse(param2Controller.text) ?? 3000.0;
-                      equipementModifie['rendement'] =
-                          double.tryParse(param3Controller.text) ?? 0.88;
-                      equipementModifie['courantChargeur'] =
-                          equipement['courantChargeur'] ?? 30.0;
-                      equipementModifie['specs'] =
-                          'Entrée ${equipementModifie['tension']} V • Sortie ${equipementModifie['puissance']} W';
+                      equipementModifie.addAll({
+                        'tension':
+                            double.tryParse(tensionOndController.text) ?? 48.0,
+                        'puissance':
+                            double.tryParse(puissanceOndController.text) ??
+                                3000.0,
+                        'rendement':
+                            double.tryParse(rendementController.text) ?? 0.88,
+                        'courantChargeur':
+                            equipement['courantChargeur'] ?? 30.0,
+                        'tensionBusLiee': tensionBusLiee,
+                        'specs':
+                            '${tensionOndController.text} V • ${puissanceOndController.text} W',
+                      });
                     } else if (categorie == 'Régulateurs') {
-                      equipementModifie['vMpptMax'] =
-                          double.tryParse(param1Controller.text) ?? 150.0;
-                      equipementModifie['courant'] =
-                          double.tryParse(param2Controller.text) ?? 60.0;
-                      equipementModifie['tensionMin'] =
-                          equipement['tensionMin'] ?? 15.0;
-                      equipementModifie['stringsMax'] =
-                          equipement['stringsMax'] ?? 4;
-                      equipementModifie['specs'] =
-                          'Entrée max ${equipementModifie['vMpptMax']} V • Sortie ${equipementModifie['courant']} A';
+                      equipementModifie.addAll({
+                        'vMpptMax':
+                            double.tryParse(vMpptMaxController.text) ?? 150.0,
+                        'courant':
+                            double.tryParse(courantMpptController.text) ?? 60.0,
+                        'tensionMin': equipement['tensionMin'] ?? 15.0,
+                        'stringsMax': equipement['stringsMax'] ?? 4,
+                        'tensionBusLiee': tensionBusLiee,
+                        'specs':
+                            'Entrée max ${vMpptMaxController.text} V • Sortie ${courantMpptController.text} A',
+                      });
+                    } else if (categorie == 'Accessoires') {
+                      equipementModifie.addAll({
+                        'sousCategorie': sousCategorieAccessoire,
+                        'description': descriptionAccessoireController.text,
+                        'quantite': quantiteAccessoireController.text,
+                        'specs':
+                            '${quantiteAccessoireController.text} • ${descriptionAccessoireController.text}',
+                      });
                     }
 
                     final currentCatalogue =
@@ -1133,155 +1145,359 @@ class _CataloguePageState extends State<CataloguePage> {
     );
   }
 
+  // ==================== ADAPTATION ANDROID / WINDOWS ====================
+  /// Téléphone : largeur < 700 px (cartes empilées, boutons en colonne).
+  /// Windows / tablette : tableau complet.
+  bool _estMobile(BuildContext context) =>
+      MediaQuery.of(context).size.width < 700;
+
+  void _confirmerReinitialisation() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Réinitialiser le catalogue ?'),
+        content: const Text(
+            'Cela supprimera vos ajouts manuels et remettra tous les composants de base.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Annuler')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              _reinitialiserCatalogueBase();
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Catalogue réinitialisé !')));
+            },
+            child: const Text('Réinitialiser',
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _supprimerEquipement(dynamic item) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer cet équipement ?'),
+        content: Text('« ${item['nom']} » sera retiré du catalogue.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Annuler')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              final idx = _catalogue.indexOf(item);
+              if (idx != -1) {
+                setState(() {
+                  _catalogue.removeAt(idx);
+                  _box.put('catalogue', _catalogue);
+                });
+              }
+              Navigator.pop(ctx);
+            },
+            child:
+                const Text('Supprimer', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _texteSecurise(dynamic v, [String defaut = '—']) {
+    final t = v?.toString() ?? '';
+    return t.isEmpty ? defaut : t;
+  }
+
+  // ---------- En-tête ----------
+  Widget _buildEntete(bool mobile) {
+    return Row(
+      children: [
+        Icon(Icons.shopping_cart,
+            size: mobile ? 30 : 40, color: const Color(0xFF1E3A5F)),
+        SizedBox(width: mobile ? 10 : 15),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Catalogue des équipements',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: mobile ? 20 : 28,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF1E3A5F))),
+              Text('Consultez, modifiez et ajoutez vos équipements.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: mobile ? 12 : 14,
+                      color: Colors.black54,
+                      fontStyle: FontStyle.italic)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------- Boutons ----------
+  Widget _buildBoutons(bool mobile) {
+    final reinit = OutlinedButton.icon(
+      onPressed: _confirmerReinitialisation,
+      icon: const Icon(Icons.refresh, color: Colors.red),
+      label: const Text('Réinitialiser', style: TextStyle(color: Colors.red)),
+      style: OutlinedButton.styleFrom(
+        side: const BorderSide(color: Colors.red),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+    final ajout = ElevatedButton.icon(
+      onPressed: _ouvrirDialogueAjout,
+      icon: const Icon(Icons.add),
+      label: Text(mobile ? 'Ajouter' : 'Ajouter un équipement'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF00C853),
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+
+    if (mobile) {
+      return Row(
+        children: [
+          Expanded(child: reinit),
+          const SizedBox(width: 10),
+          Expanded(child: ajout),
+        ],
+      );
+    }
+    // Windows : boutons compacts alignés à droite
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [reinit, const SizedBox(width: 12), ajout],
+    );
+  }
+
+  // ---------- Recherche + filtre ----------
+  Widget _buildFiltres(bool mobile) {
+    final decoration = InputDecoration(
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+    );
+
+    final recherche = TextField(
+      onChanged: (val) => setState(() => _recherche = val),
+      decoration: decoration.copyWith(
+        hintText: mobile
+            ? 'Rechercher...'
+            : 'Rechercher un équipement ou une marque...',
+        prefixIcon: const Icon(Icons.search),
+      ),
+    );
+
+    final categories = _categories;
+    final filtre = DropdownButtonFormField<String>(
+      isExpanded: true,
+      value:
+          categories.contains(_categorieFiltre) ? _categorieFiltre : 'Toutes',
+      decoration: decoration,
+      items: categories
+          .map((cat) => DropdownMenuItem(
+              value: cat, child: Text(cat, overflow: TextOverflow.ellipsis)))
+          .toList(),
+      onChanged: (val) => setState(() => _categorieFiltre = val ?? 'Toutes'),
+    );
+
+    if (mobile) {
+      return Column(
+        children: [recherche, const SizedBox(height: 10), filtre],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(flex: 3, child: recherche),
+        const SizedBox(width: 12),
+        Expanded(flex: 2, child: filtre),
+      ],
+    );
+  }
+
+  // ---------- Actions (modifier / supprimer) ----------
+  Widget _buildActions(dynamic item) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.edit, color: Colors.blue),
+          tooltip: 'Modifier',
+          onPressed: () =>
+              _ouvrirDialogueModification(Map<String, dynamic>.from(item)),
+        ),
+        IconButton(
+          icon: const Icon(Icons.delete, color: Colors.red),
+          tooltip: 'Supprimer',
+          onPressed: () => _supprimerEquipement(item),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBadgeCategorie(String categorie) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+          color: const Color(0xFF00C853).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(4)),
+      child: Text(categorie,
+          style: const TextStyle(
+              color: Color(0xFF00C853),
+              fontSize: 12,
+              fontWeight: FontWeight.w600)),
+    );
+  }
+
+  // ---------- Affichage téléphone : liste de cartes ----------
+  Widget _buildListeMobile() {
+    final liste = _catalogueFiltre;
+    return ListView.separated(
+      padding: const EdgeInsets.all(8),
+      itemCount: liste.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = liste[index];
+        final specs = _texteSecurise(item['specs'], '');
+        return Card(
+          elevation: 1,
+          margin: EdgeInsets.zero,
+          color: index % 2 == 0 ? Colors.white : const Color(0xFFF8F9FA),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _buildBadgeCategorie(_texteSecurise(item['categorie'])),
+                    const Spacer(),
+                    _buildActions(item),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_texteSecurise(item['nom']),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15)),
+                      const SizedBox(height: 2),
+                      Text('Marque : ${_texteSecurise(item['marque'])}',
+                          style: const TextStyle(
+                              fontSize: 13, color: Colors.black54)),
+                      if (specs.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(specs,
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.black87)),
+                      ],
+                      const SizedBox(height: 4),
+                      Text('Prix : ${_texteSecurise(item['prix'])}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------- Affichage Windows / tablette : tableau ----------
+  Widget _buildTableauDesktop(double largeurDispo) {
+    final liste = _catalogueFiltre;
+    return SingleChildScrollView(
+      scrollDirection: Axis.vertical,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          // Le tableau occupe toute la largeur disponible
+          constraints: BoxConstraints(minWidth: largeurDispo),
+          child: DataTable(
+            horizontalMargin: 20,
+            columnSpacing: 30,
+            headingRowColor: WidgetStateProperty.all(const Color(0xFF2C3E50)),
+            headingTextStyle: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+            columns: const [
+              DataColumn(label: Text('Catégorie')),
+              DataColumn(label: Text('Équipement')),
+              DataColumn(label: Text('Marque')),
+              DataColumn(label: Text('Caractéristiques')),
+              DataColumn(label: Text('Prix')),
+              DataColumn(label: Text('Action')),
+            ],
+            rows: List<DataRow>.generate(liste.length, (index) {
+              final item = liste[index];
+              return DataRow(
+                color: WidgetStateProperty.resolveWith<Color?>((states) =>
+                    index % 2 == 0 ? Colors.white : const Color(0xFFF8F9FA)),
+                cells: [
+                  DataCell(
+                      _buildBadgeCategorie(_texteSecurise(item['categorie']))),
+                  DataCell(Text(_texteSecurise(item['nom']),
+                      style: const TextStyle(fontWeight: FontWeight.w500))),
+                  DataCell(Text(_texteSecurise(item['marque']))),
+                  DataCell(SizedBox(
+                      width: 320,
+                      child: Tooltip(
+                        message: _texteSecurise(item['specs'], ''),
+                        child: Text(_texteSecurise(item['specs'], ''),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.black87)),
+                      ))),
+                  DataCell(Text(_texteSecurise(item['prix']))),
+                  DataCell(_buildActions(item)),
+                ],
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ==================== UI PRINCIPALE ====================
   @override
   Widget build(BuildContext context) {
+    final bool mobile = _estMobile(context);
+
     return Container(
       color: const Color(0xFFF5F6F8),
-      padding: const EdgeInsets.all(16.0),
+      padding: EdgeInsets.all(mobile ? 10.0 : 16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ✅ En-tête avec les tailles originales
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: const [
-                    Icon(Icons.shopping_cart,
-                        size: 40, color: Color(0xFF1E3A5F)),
-                    SizedBox(width: 15),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Catalogue des équipements',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E3A5F))),
-                          Text(
-                              'Consultez, modifiez et ajoutez vos équipements.',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.black54,
-                                  fontStyle: FontStyle.italic)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // ✅ Boutons adaptatifs
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Réinitialiser le catalogue ?'),
-                        content: const Text(
-                            'Cela supprimera vos ajouts manuels et remettra tous les composants de base.'),
-                        actions: [
-                          TextButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('Annuler')),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.red),
-                            onPressed: () {
-                              _reinitialiserCatalogueBase();
-                              Navigator.pop(ctx);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                      content:
-                                          Text('Catalogue réinitialisé !')));
-                            },
-                            child: const Text('Réinitialiser',
-                                style: TextStyle(color: Colors.white)),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.refresh, color: Colors.red),
-                  label: const Text('Réinitialiser',
-                      style: TextStyle(color: Colors.red)),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Colors.red),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _ouvrirDialogueAjout,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Ajouter un équipement'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00C853),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // ✅ Recherche et filtre adaptatifs
-          Column(
-            children: [
-              TextField(
-                onChanged: (val) => setState(() => _recherche = val),
-                decoration: InputDecoration(
-                  hintText: 'Rechercher un équipement ou une marque...',
-                  prefixIcon: const Icon(Icons.search),
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide.none),
-                ),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                value: _categorieFiltre,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide.none),
-                ),
-                items: _categories
-                    .map(
-                        (cat) => DropdownMenuItem(value: cat, child: Text(cat)))
-                    .toList(),
-                onChanged: (val) =>
-                    setState(() => _categorieFiltre = val ?? 'Toutes'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // ✅ Tableau avec défilement horizontal
+          _buildEntete(mobile),
+          SizedBox(height: mobile ? 12 : 16),
+          _buildBoutons(mobile),
+          SizedBox(height: mobile ? 12 : 16),
+          _buildFiltres(mobile),
+          SizedBox(height: mobile ? 12 : 16),
           Expanded(
             child: Card(
               elevation: 4,
@@ -1295,99 +1511,10 @@ class _CataloguePageState extends State<CataloguePage> {
                         child: Text('Aucun équipement trouvé.',
                             style:
                                 TextStyle(color: Colors.black54, fontSize: 16)))
-                    : SingleChildScrollView(
-                        scrollDirection: Axis.vertical,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: DataTable(
-                            horizontalMargin: 20,
-                            columnSpacing: 30,
-                            headingRowColor: WidgetStateProperty.all(
-                                const Color(0xFF2C3E50)),
-                            headingTextStyle: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14),
-                            columns: const [
-                              DataColumn(label: Text('Catégorie')),
-                              DataColumn(label: Text('Équipement')),
-                              DataColumn(label: Text('Marque')),
-                              DataColumn(label: Text('Caractéristiques')),
-                              DataColumn(label: Text('Prix')),
-                              DataColumn(label: Text('Action')),
-                            ],
-                            rows: List<DataRow>.generate(
-                              _catalogueFiltre.length,
-                              (index) {
-                                final item = _catalogueFiltre[index];
-                                final originalIndex = _catalogue.indexOf(item);
-                                return DataRow(
-                                  color:
-                                      WidgetStateProperty.resolveWith<Color?>(
-                                          (states) => index % 2 == 0
-                                              ? Colors.white
-                                              : const Color(0xFFF8F9FA)),
-                                  cells: [
-                                    DataCell(
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                            color: const Color(0xFF00C853)
-                                                .withOpacity(0.1),
-                                            borderRadius:
-                                                BorderRadius.circular(4)),
-                                        child: Text(item['categorie'],
-                                            style: const TextStyle(
-                                                color: Color(0xFF00C853),
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600)),
-                                      ),
-                                    ),
-                                    DataCell(Text(item['nom'],
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w500))),
-                                    DataCell(Text(item['marque'])),
-                                    DataCell(SizedBox(
-                                        width: 320,
-                                        child: Text(item['specs'],
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontSize: 13,
-                                                color: Colors.black87)))),
-                                    DataCell(Text(item['prix'])),
-                                    DataCell(Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: const Icon(Icons.edit,
-                                              color: Colors.blue),
-                                          tooltip: 'Modifier',
-                                          onPressed: () =>
-                                              _ouvrirDialogueModification(
-                                                  Map<String, dynamic>.from(
-                                                      item)),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.delete,
-                                              color: Colors.red),
-                                          tooltip: 'Supprimer',
-                                          onPressed: () {
-                                            setState(() {
-                                              _catalogue
-                                                  .removeAt(originalIndex);
-                                              _box.put('catalogue', _catalogue);
-                                            });
-                                          },
-                                        ),
-                                      ],
-                                    )),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                        ),
+                    : LayoutBuilder(
+                        builder: (context, c) => mobile
+                            ? _buildListeMobile()
+                            : _buildTableauDesktop(c.maxWidth),
                       ),
               ),
             ),

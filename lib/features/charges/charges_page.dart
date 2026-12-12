@@ -262,286 +262,337 @@ class _ChargesPageState extends State<ChargesPage> {
                               borderRadius: BorderRadius.circular(10)),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.vertical,
+                            // Utilisation de Scrollbar pour Android
+                            child: Scrollbar(
+                              thumbVisibility: true,
                               child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: DataTable(
-                                  horizontalMargin: 10,
-                                  columnSpacing: 16,
-                                  headingRowColor: MaterialStateProperty.all(
-                                      const Color(0xFF2C3E50)),
-                                  headingTextStyle: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12),
-                                  columns: const [
-                                    DataColumn(label: Text('N°')),
-                                    DataColumn(label: Text('Appareil')),
-                                    DataColumn(label: Text('Qté')),
-                                    DataColumn(label: Text('P biblio.\n(W)')),
-                                    DataColumn(label: Text('P perso.\n(W)')),
-                                    DataColumn(label: Text('Taux\nbiblio.')),
-                                    DataColumn(label: Text('Taux\nperso')),
-                                    DataColumn(label: Text('H jour')),
-                                    DataColumn(label: Text('H nuit')),
-                                    DataColumn(label: Text('P util.\n(W)')),
-                                    DataColumn(label: Text('Taux\nutil.')),
-                                    DataColumn(label: Text('Fact.\ndém.')),
-                                    DataColumn(label: Text('E jour\n(Wh)')),
-                                    DataColumn(label: Text('E nuit\n(Wh)')),
-                                    DataColumn(label: Text('E totale\n(Wh)')),
-                                    DataColumn(label: Text('P inst.\n(W)')),
-                                    DataColumn(label: Text('Sur.\ndémar.')),
-                                    DataColumn(label: Text('Contrôle\n24h')),
-                                    DataColumn(label: Text('Action')),
-                                  ],
-                                  rows: List<DataRow>.generate(
-                                    _projetCharges.length,
-                                    (index) {
-                                      final item = _projetCharges[index];
-
-                                      double pUtilisee =
-                                          (item['puissancePerso'] ??
-                                                  item['puissanceBiblio'])
-                                              .toDouble();
-                                      double tUtilise =
-                                          (item['tauxCyclePerso'] ??
-                                                  item['tauxCycleBiblio'])
-                                              .toDouble();
-                                      double qte = item['quantite'].toDouble();
-                                      double hJour =
-                                          item['heuresJour'].toDouble();
-                                      double hNuit =
-                                          item['heuresNuit'].toDouble();
-                                      double facteurDemarrage =
-                                          item['demarrage'].toDouble();
-
-                                      double eJour =
-                                          pUtilisee * qte * tUtilise * hJour;
-                                      double eNuit =
-                                          pUtilisee * qte * tUtilise * hNuit;
-                                      double eTotal = eJour + eNuit;
-                                      double pInstallee = pUtilisee * qte;
-                                      double surcharge =
-                                          pInstallee * (facteurDemarrage - 1);
-                                      bool isOk = (hJour + hNuit) <= 24;
-
-                                      return DataRow(
-                                        color: MaterialStateProperty
-                                            .resolveWith<Color?>((states) =>
-                                                index % 2 == 0
-                                                    ? Colors.white
-                                                    : const Color(0xFFF8F9FA)),
-                                        cells: [
-                                          DataCell(Text('${index + 1}',
-                                              style: const TextStyle(
-                                                  fontWeight:
-                                                      FontWeight.bold))),
-
-                                          // Appareil (Menu déroulant)
-                                          DataCell(
-                                            Container(
-                                              width: 160,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      vertical: 4),
-                                              child:
-                                                  DropdownButtonHideUnderline(
-                                                child: DropdownButton<String>(
-                                                  isExpanded: true,
-                                                  value: item['appareil'],
-                                                  style: const TextStyle(
-                                                      fontSize: 13,
-                                                      color: Colors.black87),
-                                                  items: _bibliotheque.map<
-                                                          DropdownMenuItem<
-                                                              String>>(
-                                                      (dynamic app) {
-                                                    return DropdownMenuItem<
-                                                            String>(
-                                                        value: app['nom']
-                                                            as String,
-                                                        child: Text(
-                                                            app['nom']
-                                                                as String,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis));
-                                                  }).toList(),
-                                                  onChanged: (val) {
-                                                    setState(() {
-                                                      var selected =
-                                                          _bibliotheque
-                                                              .firstWhere((a) =>
-                                                                  a['nom'] ==
-                                                                  val);
-                                                      item['appareil'] = val;
-                                                      item['puissanceBiblio'] =
-                                                          selected['puissance'];
-                                                      item['tauxCycleBiblio'] =
-                                                          selected['cycle'] ??
-                                                              1.0;
-                                                      item['demarrage'] =
-                                                          selected[
-                                                                  'demarrage'] ??
-                                                              1.0;
-                                                      _sauvegarderProjetCharges();
-                                                    });
-                                                  },
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-
-                                          // Quantité
-                                          DataCell(_buildMiniInput(
-                                              item['quantite'].toString(),
-                                              (val) {
-                                            setState(() {
-                                              item['quantite'] =
-                                                  double.tryParse(val) ?? 1.0;
-                                              _sauvegarderProjetCharges();
-                                            });
-                                          })),
-
-                                          // P biblio
-                                          DataCell(Text(item['puissanceBiblio']
-                                              .toStringAsFixed(0))),
-
-                                          // P perso
-                                          DataCell(_buildMiniInput(
-                                              item['puissancePerso']
-                                                      ?.toString() ??
-                                                  '', (val) {
-                                            setState(() {
-                                              item['puissancePerso'] =
-                                                  val.isEmpty
-                                                      ? null
-                                                      : double.tryParse(val);
-                                              _sauvegarderProjetCharges();
-                                            });
-                                          }, hint: 'Opt.')),
-
-                                          // Taux biblio
-                                          DataCell(Text(item['tauxCycleBiblio']
-                                              .toStringAsFixed(2))),
-
-                                          // Taux perso
-                                          DataCell(_buildMiniInput(
-                                              item['tauxCyclePerso']
-                                                      ?.toString() ??
-                                                  '', (val) {
-                                            setState(() {
-                                              item['tauxCyclePerso'] =
-                                                  val.isEmpty
-                                                      ? null
-                                                      : double.tryParse(val);
-                                              _sauvegarderProjetCharges();
-                                            });
-                                          }, hint: 'Opt.')),
-
-                                          // H/jour
-                                          DataCell(_buildMiniInput(
-                                              item['heuresJour'].toString(),
-                                              (val) {
-                                            setState(() {
-                                              item['heuresJour'] =
-                                                  double.tryParse(val) ?? 0.0;
-                                              _sauvegarderProjetCharges();
-                                            });
-                                          })),
-
-                                          // H/nuit
-                                          DataCell(_buildMiniInput(
-                                              item['heuresNuit'].toString(),
-                                              (val) {
-                                            setState(() {
-                                              item['heuresNuit'] =
-                                                  double.tryParse(val) ?? 0.0;
-                                              _sauvegarderProjetCharges();
-                                            });
-                                          })),
-
-                                          // P utilisée
-                                          DataCell(Text(
-                                              pUtilisee.toStringAsFixed(0))),
-
-                                          // Taux utilisé
-                                          DataCell(Text(
-                                              tUtilise.toStringAsFixed(2))),
-
-                                          // Facteur démarrage
-                                          DataCell(_buildMiniInput(
-                                              item['demarrage'].toString(),
-                                              (val) {
-                                            setState(() {
-                                              item['demarrage'] =
-                                                  double.tryParse(val) ?? 1.0;
-                                              _sauvegarderProjetCharges();
-                                            });
-                                          })),
-
-                                          // E jour
-                                          DataCell(
-                                              Text(eJour.toStringAsFixed(0))),
-
-                                          // E nuit
-                                          DataCell(
-                                              Text(eNuit.toStringAsFixed(0))),
-
-                                          // E totale
-                                          DataCell(Text(
-                                              eTotal.toStringAsFixed(0),
-                                              style: const TextStyle(
-                                                  fontWeight:
-                                                      FontWeight.bold))),
-
-                                          // P installée
-                                          DataCell(Text(
-                                              pInstallee.toStringAsFixed(0))),
-
-                                          // Surcharge démarrage
-                                          DataCell(Text(
-                                              surcharge.toStringAsFixed(0))),
-
-                                          // Contrôle h
-                                          DataCell(
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2),
-                                              decoration: BoxDecoration(
-                                                  color: isOk
-                                                      ? Colors.green
-                                                          .withOpacity(0.1)
-                                                      : Colors.red
-                                                          .withOpacity(0.1),
-                                                  borderRadius:
-                                                      BorderRadius.circular(4)),
-                                              child: Text(
-                                                  isOk ? 'OK' : 'ERREUR',
-                                                  style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: isOk
-                                                          ? Colors.green
-                                                          : Colors.red,
-                                                      fontWeight:
-                                                          FontWeight.bold)),
-                                            ),
-                                          ),
-
-                                          // Action (Supprimer)
-                                          DataCell(IconButton(
-                                            icon: const Icon(Icons.delete,
-                                                color: Colors.red, size: 20),
-                                            onPressed: () =>
-                                                _supprimerLigne(index),
-                                          )),
+                                scrollDirection: Axis.vertical,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: Scrollbar(
+                                  thumbVisibility: true,
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                          minWidth:
+                                              1500), // FORCE LE DEFILEMENT
+                                      child: DataTable(
+                                        horizontalMargin: 10,
+                                        columnSpacing: 16,
+                                        headingRowColor:
+                                            MaterialStateProperty.all(
+                                                const Color(0xFF2C3E50)),
+                                        headingTextStyle: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12),
+                                        columns: const [
+                                          DataColumn(label: Text('N°')),
+                                          DataColumn(label: Text('Appareil')),
+                                          DataColumn(label: Text('Qté')),
+                                          DataColumn(
+                                              label: Text('P biblio.\n(W)')),
+                                          DataColumn(
+                                              label: Text('P perso.\n(W)')),
+                                          DataColumn(
+                                              label: Text('Taux\nbiblio.')),
+                                          DataColumn(
+                                              label: Text('Taux\nperso')),
+                                          DataColumn(label: Text('H jour')),
+                                          DataColumn(label: Text('H nuit')),
+                                          DataColumn(
+                                              label: Text('P util.\n(W)')),
+                                          DataColumn(
+                                              label: Text('Taux\nutil.')),
+                                          DataColumn(
+                                              label: Text('Fact.\ndém.')),
+                                          DataColumn(
+                                              label: Text('E jour\n(Wh)')),
+                                          DataColumn(
+                                              label: Text('E nuit\n(Wh)')),
+                                          DataColumn(
+                                              label: Text('E totale\n(Wh)')),
+                                          DataColumn(
+                                              label: Text('P inst.\n(W)')),
+                                          DataColumn(
+                                              label: Text('Sur.\ndémar.')),
+                                          DataColumn(
+                                              label: Text('Contrôle\n24h')),
+                                          DataColumn(label: Text('Action')),
                                         ],
-                                      );
-                                    },
+                                        rows: List<DataRow>.generate(
+                                          _projetCharges.length,
+                                          (index) {
+                                            final item = _projetCharges[index];
+
+                                            double pUtilisee =
+                                                (item['puissancePerso'] ??
+                                                        item['puissanceBiblio'])
+                                                    .toDouble();
+                                            double tUtilise =
+                                                (item['tauxCyclePerso'] ??
+                                                        item['tauxCycleBiblio'])
+                                                    .toDouble();
+                                            double qte =
+                                                item['quantite'].toDouble();
+                                            double hJour =
+                                                item['heuresJour'].toDouble();
+                                            double hNuit =
+                                                item['heuresNuit'].toDouble();
+                                            double facteurDemarrage =
+                                                item['demarrage'].toDouble();
+
+                                            double eJour = pUtilisee *
+                                                qte *
+                                                tUtilise *
+                                                hJour;
+                                            double eNuit = pUtilisee *
+                                                qte *
+                                                tUtilise *
+                                                hNuit;
+                                            double eTotal = eJour + eNuit;
+                                            double pInstallee = pUtilisee * qte;
+                                            double surcharge = pInstallee *
+                                                (facteurDemarrage - 1);
+                                            bool isOk = (hJour + hNuit) <= 24;
+
+                                            return DataRow(
+                                              color: MaterialStateProperty
+                                                  .resolveWith<Color?>(
+                                                      (states) => index % 2 == 0
+                                                          ? Colors.white
+                                                          : const Color(
+                                                              0xFFF8F9FA)),
+                                              cells: [
+                                                DataCell(Text('${index + 1}',
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold))),
+
+                                                // Appareil (Menu déroulant)
+                                                DataCell(
+                                                  Container(
+                                                    width: 160,
+                                                    padding: const EdgeInsets
+                                                        .symmetric(vertical: 4),
+                                                    child:
+                                                        DropdownButtonHideUnderline(
+                                                      child: DropdownButton<
+                                                          String>(
+                                                        isExpanded: true,
+                                                        value: item['appareil'],
+                                                        style: const TextStyle(
+                                                            fontSize: 13,
+                                                            color:
+                                                                Colors.black87),
+                                                        items: _bibliotheque.map<
+                                                                DropdownMenuItem<
+                                                                    String>>(
+                                                            (dynamic app) {
+                                                          return DropdownMenuItem<
+                                                                  String>(
+                                                              value: app['nom']
+                                                                  as String,
+                                                              child: Text(
+                                                                  app['nom']
+                                                                      as String,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis));
+                                                        }).toList(),
+                                                        onChanged: (val) {
+                                                          setState(() {
+                                                            var selected =
+                                                                _bibliotheque
+                                                                    .firstWhere(
+                                                                        (a) =>
+                                                                            a['nom'] ==
+                                                                            val);
+                                                            item['appareil'] =
+                                                                val;
+                                                            item['puissanceBiblio'] =
+                                                                selected[
+                                                                    'puissance'];
+                                                            item['tauxCycleBiblio'] =
+                                                                selected[
+                                                                        'cycle'] ??
+                                                                    1.0;
+                                                            item['demarrage'] =
+                                                                selected[
+                                                                        'demarrage'] ??
+                                                                    1.0;
+                                                            _sauvegarderProjetCharges();
+                                                          });
+                                                        },
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+
+                                                // Quantité
+                                                DataCell(_buildMiniInput(
+                                                    item['quantite'].toString(),
+                                                    (val) {
+                                                  setState(() {
+                                                    item['quantite'] =
+                                                        double.tryParse(val) ??
+                                                            1.0;
+                                                    _sauvegarderProjetCharges();
+                                                  });
+                                                })),
+
+                                                // P biblio
+                                                DataCell(Text(
+                                                    item['puissanceBiblio']
+                                                        .toStringAsFixed(0))),
+
+                                                // P perso
+                                                DataCell(_buildMiniInput(
+                                                    item['puissancePerso']
+                                                            ?.toString() ??
+                                                        '', (val) {
+                                                  setState(() {
+                                                    item['puissancePerso'] = val
+                                                            .isEmpty
+                                                        ? null
+                                                        : double.tryParse(val);
+                                                    _sauvegarderProjetCharges();
+                                                  });
+                                                }, hint: 'Opt.')),
+
+                                                // Taux biblio
+                                                DataCell(Text(
+                                                    item['tauxCycleBiblio']
+                                                        .toStringAsFixed(2))),
+
+                                                // Taux perso
+                                                DataCell(_buildMiniInput(
+                                                    item['tauxCyclePerso']
+                                                            ?.toString() ??
+                                                        '', (val) {
+                                                  setState(() {
+                                                    item['tauxCyclePerso'] = val
+                                                            .isEmpty
+                                                        ? null
+                                                        : double.tryParse(val);
+                                                    _sauvegarderProjetCharges();
+                                                  });
+                                                }, hint: 'Opt.')),
+
+                                                // H/jour
+                                                DataCell(_buildMiniInput(
+                                                    item['heuresJour']
+                                                        .toString(), (val) {
+                                                  setState(() {
+                                                    item['heuresJour'] =
+                                                        double.tryParse(val) ??
+                                                            0.0;
+                                                    _sauvegarderProjetCharges();
+                                                  });
+                                                })),
+
+                                                // H/nuit
+                                                DataCell(_buildMiniInput(
+                                                    item['heuresNuit']
+                                                        .toString(), (val) {
+                                                  setState(() {
+                                                    item['heuresNuit'] =
+                                                        double.tryParse(val) ??
+                                                            0.0;
+                                                    _sauvegarderProjetCharges();
+                                                  });
+                                                })),
+
+                                                // P utilisée
+                                                DataCell(Text(pUtilisee
+                                                    .toStringAsFixed(0))),
+
+                                                // Taux utilisé
+                                                DataCell(Text(tUtilise
+                                                    .toStringAsFixed(2))),
+
+                                                // Facteur démarrage
+                                                DataCell(_buildMiniInput(
+                                                    item['demarrage']
+                                                        .toString(), (val) {
+                                                  setState(() {
+                                                    item['demarrage'] =
+                                                        double.tryParse(val) ??
+                                                            1.0;
+                                                    _sauvegarderProjetCharges();
+                                                  });
+                                                })),
+
+                                                // E jour
+                                                DataCell(Text(
+                                                    eJour.toStringAsFixed(0))),
+
+                                                // E nuit
+                                                DataCell(Text(
+                                                    eNuit.toStringAsFixed(0))),
+
+                                                // E totale
+                                                DataCell(Text(
+                                                    eTotal.toStringAsFixed(0),
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold))),
+
+                                                // P installée
+                                                DataCell(Text(pInstallee
+                                                    .toStringAsFixed(0))),
+
+                                                // Surcharge démarrage
+                                                DataCell(Text(surcharge
+                                                    .toStringAsFixed(0))),
+
+                                                // Contrôle h
+                                                DataCell(
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                        color: isOk
+                                                            ? Colors.green
+                                                                .withOpacity(
+                                                                    0.1)
+                                                            : Colors.red
+                                                                .withOpacity(
+                                                                    0.1),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(4)),
+                                                    child: Text(
+                                                        isOk ? 'OK' : 'ERREUR',
+                                                        style: TextStyle(
+                                                            fontSize: 11,
+                                                            color: isOk
+                                                                ? Colors.green
+                                                                : Colors.red,
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .bold)),
+                                                  ),
+                                                ),
+
+                                                // Action (Supprimer)
+                                                DataCell(IconButton(
+                                                  icon: const Icon(Icons.delete,
+                                                      color: Colors.red,
+                                                      size: 20),
+                                                  onPressed: () =>
+                                                      _supprimerLigne(index),
+                                                )),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

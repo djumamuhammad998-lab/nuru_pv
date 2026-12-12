@@ -11,6 +11,7 @@ import '../../core/calculs/groupe_calculator.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/ai_service.dart';
 import '../../core/constants/calc_constants.dart';
+import '../../core/services/villes_service.dart';
 
 class Optimisation {
   final String titre;
@@ -58,6 +59,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
   double _surfaceTotale = 0.0;
 
   SiteData? _site;
+  Map<String, dynamic> _villeInfo = {};
   double _pr = 0.65;
   double _marge = 0.0;
   double _sim = 1.0;
@@ -86,6 +88,13 @@ class _ResultatsPageState extends State<ResultatsPage> {
     _box = Hive.box('nuru_db_v2');
     _executerCalculsAvecAuto();
   }
+
+  // ============================================================
+  // ADAPTATION ANDROID / PETITS ÉCRANS
+  // ============================================================
+  /// Vrai sur téléphone (largeur < 600 px) : marges réduites et
+  /// lignes de données empilées (libellé au-dessus de la valeur).
+  bool _mobile(BuildContext context) => MediaQuery.of(context).size.width < 600;
 
   // ============================================================
   // HELPERS DE LECTURE SÉCURISÉE
@@ -378,6 +387,144 @@ class _ResultatsPageState extends State<ResultatsPage> {
     }
     return meilleur;
   }
+
+  // ============================================================
+  // ACCESSOIRES (catégorie "Accessoires" du catalogue)
+  // ============================================================
+  Map<String, dynamic>? _trouverAccessoire(List<String> motsCles) {
+    final List<dynamic> catalogue = _box.get('catalogue', defaultValue: []);
+    final candidats = catalogue
+        .whereType<Map>()
+        .where((e) => e['categorie'] == 'Accessoires')
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) {
+      final nom = (e['nom'] ?? '').toString().toLowerCase();
+      return motsCles.any((m) => nom.contains(m));
+    }).toList();
+    if (candidats.isEmpty) return null;
+
+    final chiffres = candidats.where((e) => _safePrix(e) > 0).toList()
+      ..sort((a, b) => _safePrix(a).compareTo(_safePrix(b)));
+    return chiffres.isNotEmpty ? chiffres.first : candidats.first;
+  }
+
+  AccessoireBesoin _besoin(
+      String designation, List<String> motsCles, double quantite, String unite,
+      {String note = ''}) {
+    final produit = _trouverAccessoire(motsCles);
+    return AccessoireBesoin(
+      designation: designation,
+      quantite: quantite,
+      unite: unite,
+      note: note,
+      produit: produit,
+      prixUnitaire: _safePrix(produit),
+    );
+  }
+
+  List<AccessoireBesoin> _besoinsAccessoires() {
+    if (resPv == null ||
+        resBatterie == null ||
+        resMppt == null ||
+        resOnduleur == null ||
+        cablePv == null ||
+        cableBatterie == null) {
+      return [];
+    }
+
+    final int strings = resPv!.stringsEnParallele;
+    final int modules = resPv!.nombreModules;
+    final int nbMppt = resMppt!.nombreMpptNecessaires;
+    final int nbOnd = resOnduleur!.nombreOnduleursNecessaires;
+    final int unites = resBatterie!.totalUnites;
+    final int branches = resBatterie!.branchesEnParallele;
+    final bool reseau =
+        _typeSysteme == 'Hybride' && _secours.contains('Réseau');
+
+    final double metresPv = 2 * _longueurPv * strings;
+    final double metresBat = 2 * _longueurBatterie * nbOnd;
+
+    return [
+      // --- Matériel de protection ---
+      _besoin('Fusibles DC', ['fusible'],
+          (1 + (strings >= 3 ? strings * 2 : 0)).toDouble(), 'u',
+          note:
+              'Calibre batterie ${protections!.calibreFusibleDc.toStringAsFixed(0)} A'
+              '${strings >= 3 ? ' + fusibles gPV par string' : ''}'),
+      _besoin('Disjoncteurs AC', ['disjoncteur'], nbOnd.toDouble(), 'u',
+          note:
+              'Calibre ${protections!.calibreDisjoncteurAc.toStringAsFixed(0)} A'),
+      _besoin('Parafoudres', ['parafoudre'], 2, 'u',
+          note: 'Un côté DC (type 2) et un côté AC (type 2)'),
+      _besoin('Interrupteurs-sectionneurs DC', ['sectionneur', 'interrupteur'],
+          nbMppt.toDouble(), 'u',
+          note:
+              '≥ ${(resPv!.tensionVocFroid * resPv!.modulesEnSerie).toStringAsFixed(0)} V DC'),
+
+      // --- Câblage et connectique ---
+      _besoin('Câbles solaires DC (côté PV)', ['câble', 'cable'], metresPv, 'm',
+          note:
+              'Section ${cablePv!.sectionRecommandeeMm2} mm² · aller-retour × $strings string(s)'),
+      _besoin('Câbles batterie ↔ onduleur', ['câble', 'cable'], metresBat, 'm',
+          note: 'Section ${cableBatterie!.sectionRecommandeeMm2} mm²'),
+      _besoin(
+          'Connecteurs MC4 (paires)', ['mc4'], (strings * 2).toDouble(), 'u',
+          note: '2 paires par string (entrée/sortie du champ)'),
+      _besoin('Cosses de batterie', ['cosse'], (unites * 2).toDouble(), 'u',
+          note: '2 cosses par unité de batterie'),
+      _besoin('Barres de distribution (Busbars)', ['busbar', 'barre'],
+          branches > 1 ? 2 : 0, 'u',
+          note: branches > 1
+              ? 'Pôles + et − pour $branches branches en parallèle'
+              : 'Inutile avec une seule branche'),
+
+      // --- Montage mécanique ---
+      _besoin('Rails de fixation', ['rail'], (modules * 2).toDouble(), 'u',
+          note: '2 rails par module (estimation)'),
+      _besoin('Boulonnerie / Vis / Chevilles', ['boulon', 'vis', 'cheville'],
+          (modules * 4).toDouble(), 'kit',
+          note: '4 fixations par module (estimation)'),
+      _besoin('Boîtes de jonction', ['jonction'], nbMppt.toDouble(), 'u',
+          note: '1 par régulateur MPPT'),
+
+      // --- Confort ---
+      _besoin('Compteur d\'énergie (Smart Meter)', ['compteur', 'smart meter'],
+          reseau ? 1 : 0, 'u',
+          note: reseau
+              ? 'Raccordement réseau'
+              : 'Non requis hors raccordement réseau'),
+      _besoin('Monitoring (Wi-Fi Dongle)', ['monitoring', 'dongle', 'wi-fi'], 1,
+          'u'),
+
+      // --- Spécifique batteries ---
+      _besoin(
+          'Égaliseurs de charge (Battery Balancer)',
+          ['égaliseur', 'egaliseur', 'balancer'],
+          resBatterie!.unitesEnSerie > 1 ? branches.toDouble() : 0,
+          'u',
+          note: resBatterie!.unitesEnSerie > 1
+              ? '1 par branche en série'
+              : 'Inutile sans batteries en série'),
+      _besoin('Coffret de batteries ventilé', ['coffret'], 1, 'u'),
+    ].where((b) => b.quantite > 0).toList();
+  }
+
+  double _coutAccessoires() =>
+      _besoinsAccessoires().fold(0.0, (s, b) => s + b.cout);
+
+  bool _accessoiresChiffres() =>
+      _besoinsAccessoires().any((b) => b.prixUnitaire > 0);
+
+  /// Câbles + protections : coût réel si le catalogue contient des prix
+  /// d'accessoires, sinon estimation de 5 %.
+  double _budgetCables() => _accessoiresChiffres()
+      ? _coutAccessoires()
+      : _calculerSousTotalEquipements() * 0.05;
+
+  double _budgetTotal() =>
+      _calculerSousTotalEquipements() +
+      _budgetCables() +
+      _calculerSousTotalEquipements() * 0.15;
 
   List<Map<String, dynamic>> _calculerTableauIntermediaire() {
     if (resPv == null || regulateurFinal == null) return [];
@@ -677,6 +824,18 @@ class _ResultatsPageState extends State<ResultatsPage> {
         throw Exception("Veuillez sélectionner une ville dans la page Saisie.");
       }
 
+      // Complète avec la table des villes (province, PSH standard/critique,
+      // T° moyenne, fiabilité...). Les valeurs du site actif restent
+      // prioritaires (elles incluent les modifications faites dans Saisie).
+      final villeTable =
+          VillesService.trouver(_box, (siteMap['nom'] ?? '').toString());
+      if (villeTable != null) {
+        for (final e in villeTable.entries) {
+          if (siteMap[e.key] == null) siteMap[e.key] = e.value;
+        }
+      }
+      _villeInfo = siteMap;
+
       _site = SiteData(
         nom: siteMap['nom'] ?? 'Inconnu',
         pshDefavorable: _safeDouble(siteMap, 'pshDefavorable', 4.0),
@@ -728,7 +887,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
           savedModule['nom'] == 'Auto') {
         moduleFinal = _trouverMeilleurPanneau(panneaux, puissanceCible);
       } else {
-        moduleFinal = savedModule;
+        // On récupère le détail sauvegardé
+        moduleFinal = savedModule['details'] != null
+            ? Map<String, dynamic>.from(savedModule['details'])
+            : savedModule;
       }
 
       final double capaciteCibleAh = resEnergie!.totalEnergy / _tensionBus;
@@ -751,7 +913,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
         batterieFinale = _trouverMeilleureBatterie(
             toutesBatteries, capaciteCibleAh, _tensionBus);
       } else {
-        batterieFinale = savedBatterie;
+        batterieFinale = savedBatterie['details'] != null
+            ? Map<String, dynamic>.from(savedBatterie['details'])
+            : savedBatterie;
       }
 
       final savedRegulateur = _safeReadMap('regulateur_choisi');
@@ -777,7 +941,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
           };
         }
       } else {
-        regulateurFinal = savedRegulateur;
+        regulateurFinal = savedRegulateur['details'] != null
+            ? Map<String, dynamic>.from(savedRegulateur['details'])
+            : savedRegulateur;
       }
 
       final savedOnduleur = _safeReadMap('onduleur_choisi');
@@ -792,7 +958,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
         onduleurFinal = _trouverMeilleurOnduleur(
             tousOnduleurs, resEnergie!.powerForInverter, _tensionBus);
       } else {
-        onduleurFinal = savedOnduleur;
+        onduleurFinal = savedOnduleur['details'] != null
+            ? Map<String, dynamic>.from(savedOnduleur['details'])
+            : savedOnduleur;
       }
 
       if (moduleFinal == null) {
@@ -1028,7 +1196,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
   }
 
   // ============================================================
-  // BUILD (Avec l'image intégrée exactement comme demandé)
+  // BUILD
   // ============================================================
   @override
   Widget build(BuildContext context) {
@@ -1209,7 +1377,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
     return Container(
       color: const Color(0xFFF5F6F8),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: EdgeInsets.all(_mobile(context) ? 8.0 : 16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1415,10 +1583,22 @@ class _ResultatsPageState extends State<ResultatsPage> {
             // ==================== 2. SITE ====================
             _buildInfoCard('2. SITE ET CONDITIONS', Icons.wb_sunny, [
               _buildDataRow('Site', _site!.nom),
+              _buildDataRow(
+                  'Province', (_villeInfo['province'] ?? '-').toString()),
+              _buildDataRow('Coordonnées / altitude',
+                  '${_site!.latitude.toStringAsFixed(2)}°, ${_site!.longitude.toStringAsFixed(2)}° · ${_site!.altitude.toStringAsFixed(0)} m'),
               _buildDataRow('PSH de dimensionnement',
                   '${_site!.pshDefavorable.toStringAsFixed(2)} h/j'),
               _buildDataRow('PSH moyen annuel',
                   '${_site!.pshMoyen.toStringAsFixed(2)} h/j'),
+              _buildDataRow('PSH standard',
+                  '${VillesService.nombre(_villeInfo['pshStandard'])?.toStringAsFixed(2) ?? '-'} h/j'),
+              _buildDataRow('PSH critique',
+                  '${VillesService.nombre(_villeInfo['pshCritique'])?.toStringAsFixed(2) ?? '-'} h/j'),
+              _buildDataRow('Température ambiante moyenne',
+                  '${VillesService.nombre(_villeInfo['tempAmbMoy'])?.toStringAsFixed(1) ?? '-'} °C'),
+              _buildDataRow('Fiabilité des données',
+                  (_villeInfo['fiabilite'] ?? '-').toString()),
               _buildDataRow('Performance Ratio retenu', _pr.toStringAsFixed(2)),
               _buildDataRow('Température ambiante max',
                   '${_site!.tempMax.toStringAsFixed(1)} °C'),
@@ -1683,6 +1863,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   '${cableAc!.sectionRecommandeeMm2} mm²'),
               _buildDataRow('Parafoudres et terre (Guide §9.3)',
                   'Parafoudre DC type 2 (côté PV), parafoudre AC type 2'),
+              const SizedBox(height: 24),
+              _buildAccessoiresCard(),
             ]),
 
             const SizedBox(height: 24),
@@ -1793,6 +1975,21 @@ class _ResultatsPageState extends State<ResultatsPage> {
                     isOk: false),
                 _buildDataRow('Astuce',
                     'Ajoutez un champ "prix" à chaque composant du catalogue.'),
+                _buildDataRow(
+                    _accessoiresChiffres()
+                        ? 'Câbles, protections et accessoires (catalogue)'
+                        : 'Câbles + protections (estimé 5%)',
+                    '${_budgetCables().toStringAsFixed(0)} \$'),
+                _buildDataRow('Installation + logistique (estimé 15%)',
+                    '${(_calculerSousTotalEquipements() * 0.15).toStringAsFixed(0)} \$'),
+                _buildDataRow('TOTAL INDICATIF',
+                    '${_budgetTotal().toStringAsFixed(0)} \$',
+                    isBold: true),
+                _buildDataRow(
+                    'Coût par Wc installé',
+                    resPv!.puissancePvInstallee > 0
+                        ? '${(_budgetTotal() / resPv!.puissancePvInstallee).toStringAsFixed(2)} \$/Wc'
+                        : '- \$/Wc'),
               ],
             ]),
 
@@ -1916,7 +2113,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   Text('Résultats du dimensionnement',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 24,
+                          fontSize: 22,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1E3A5F))),
                   Text('Tout est calculé automatiquement.',
@@ -2090,13 +2287,12 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   budgetOnduleurs: _calculerCout('Onduleurs',
                       resOnduleur?.nombreOnduleursNecessaires ?? 0),
                   budgetSousTotal: _calculerSousTotalEquipements(),
-                  budgetCables: _calculerSousTotalEquipements() * 0.05,
-                  budgetInstallation: _calculerSousTotalEquipements() * 0.15,
-                  budgetTotal: _calculerSousTotalEquipements() * 1.20,
+                  budgetCables: _budgetCables(),
+                  budgetTotal: _budgetTotal(),
                   budgetParWc: (resPv?.puissancePvInstallee ?? 0) > 0
-                      ? (_calculerSousTotalEquipements() * 1.20) /
-                          (resPv?.puissancePvInstallee ?? 1)
+                      ? _budgetTotal() / (resPv?.puissancePvInstallee ?? 1)
                       : 0,
+                  budgetInstallation: _calculerSousTotalEquipements() * 0.15,
                   alerteRegulateur: alerteReg,
                   alerteTensionBus: alerteTension,
                   mpptCourantParMppt: resMppt?.courantParMppt ?? 0,
@@ -2131,7 +2327,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       shadowColor: Colors.black12,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: EdgeInsets.all(_mobile(context) ? 8.0 : 16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2141,10 +2337,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(title,
-                      style: const TextStyle(
-                          fontSize: 18,
+                      style: TextStyle(
+                          fontSize: _mobile(context) ? 15 : 18,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E3A5F))),
+                          color: const Color(0xFF1E3A5F))),
                 ),
               ],
             ),
@@ -2165,7 +2361,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       shadowColor: Colors.black12,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: EdgeInsets.all(_mobile(context) ? 8.0 : 16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2257,7 +2453,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
         shadowColor: Colors.black12,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.all(_mobile(context) ? 8.0 : 16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2293,7 +2489,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       shadowColor: Colors.black12,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: EdgeInsets.all(_mobile(context) ? 8.0 : 16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2397,7 +2593,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       shadowColor: Colors.black12,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: EdgeInsets.all(_mobile(context) ? 8.0 : 16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2452,14 +2648,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
                                       fontSize: 13))),
                           SizedBox(
                               width: 120,
-                              child: Text('Nb modules après arrondi',
+                              child: Text('Nombre de modules',
                                   style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13))),
                           SizedBox(
-                              width: 120,
-                              child: Text('Strings en parallèle',
+                              width: 80,
+                              child: Text('Np (strings)',
                                   style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
@@ -2474,46 +2670,49 @@ class _ResultatsPageState extends State<ResultatsPage> {
                         ],
                       ),
                     ),
-                    ...tableau.map((ligne) {
-                      final bool faisable = (ligne['faisable'] as int) == 1;
+                    ...tableau.map((row) {
+                      final bool faisable = row['faisable'] == 1;
                       return Container(
                         padding: const EdgeInsets.symmetric(
                             vertical: 6, horizontal: 12),
                         decoration: BoxDecoration(
-                          color: faisable ? Colors.white : Colors.grey.shade100,
+                          color: faisable
+                              ? (row['ns'] % 2 == 0
+                                  ? Colors.white
+                                  : const Color(0xFFF8F9FA))
+                              : Colors.red.withOpacity(0.1),
                           border: const Border(
-                              bottom:
-                                  BorderSide(color: Colors.black12, width: 1)),
+                              bottom: BorderSide(color: Colors.black12)),
                         ),
                         child: Row(
                           children: [
                             SizedBox(
                                 width: 60,
-                                child: Text('${ligne['ns']}',
+                                child: Text('${row['ns']}',
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold))),
+                            SizedBox(
+                                width: 80,
+                                child: Icon(
+                                    faisable
+                                        ? Icons.check_circle
+                                        : Icons.cancel,
+                                    color: faisable ? Colors.green : Colors.red,
+                                    size: 18)),
+                            SizedBox(
+                                width: 120,
+                                child: Text('${row['nbModulesArrondi']}',
                                     style: const TextStyle(fontSize: 13))),
                             SizedBox(
                                 width: 80,
-                                child: Text(faisable ? '1 (Oui)' : '0 (Non)',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        color: faisable
-                                            ? Colors.green
-                                            : Colors.red))),
-                            SizedBox(
-                                width: 120,
-                                child: Text('${ligne['nbModulesArrondi']}',
-                                    style: const TextStyle(fontSize: 13))),
-                            SizedBox(
-                                width: 120,
-                                child: Text('${ligne['stringsParallele']}',
+                                child: Text('${row['stringsParallele']}',
                                     style: const TextStyle(fontSize: 13))),
                             SizedBox(
                                 width: 120,
                                 child: Text(
-                                    '${(ligne['puissanceInstallee'] as double).toStringAsFixed(0)}',
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold))),
+                                    '${row['puissanceInstallee'].toStringAsFixed(0)}',
+                                    style: const TextStyle(fontSize: 13))),
                           ],
                         ),
                       );
@@ -2523,12 +2722,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
               ),
               const SizedBox(height: 12),
               const Text(
-                '💡 Ns choisi automatiquement par le logiciel pour respecter la tension max du MPPT (Voc à froid × Ns ≤ V_mppt_max) '
-                'tout en garantissant le démarrage du bus (Vmp à chaud × Ns ≥ V_bus).',
-                style: TextStyle(
-                    fontSize: 12,
-                    fontStyle: FontStyle.italic,
-                    color: Colors.grey),
+                'Ns = modules en série, Np = strings en parallèle.',
+                style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
               ),
             ],
           ],
@@ -2537,116 +2732,210 @@ class _ResultatsPageState extends State<ResultatsPage> {
     );
   }
 
-  // ✅ NOUVEAU WIDGET : Ligne avec une petite image à côté
-  Widget _buildDataRowWithImage(String label, String value, String imagePath) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 4.0),
-      child: Row(
+  Widget _buildDataRow(String label, String value,
+      {bool isOk = false, bool isBold = false, String? comment}) {
+    final bool badge =
+        label == 'Statut global des contrôles' || label == 'STATUT GLOBAL';
+    final bool mobile = _mobile(context);
+
+    final TextStyle labelStyle = TextStyle(
+        fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+        fontSize: mobile ? 13 : 14,
+        color: Colors.black87);
+    final TextStyle valueStyle = TextStyle(
+        fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+        fontSize: mobile ? 13 : 14,
+        color: isBold ? const Color(0xFF1E3A5F) : Colors.black87);
+
+    Widget ligne;
+    if (badge) {
+      // Badge court : toujours sur une seule ligne
+      ligne = Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // 1. Petite image
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Image.asset(
-              imagePath,
-              width: 40,
-              height: 40,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  width: 40,
-                  height: 40,
-                  color: Colors.grey.shade200,
-                  child: const Icon(Icons.broken_image,
-                      color: Colors.grey, size: 20),
-                );
-              },
+          Expanded(child: Text(label, style: labelStyle)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: isOk ? Colors.green : Colors.orange,
+              borderRadius: BorderRadius.circular(4),
             ),
-          ),
-          const SizedBox(width: 12),
-
-          // 2. Label
-          Expanded(
-            flex: 5,
-            child: Text(
-              label,
-              style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.grey.shade800,
-                  fontWeight: FontWeight.w500),
-            ),
-          ),
-
-          // 3. Valeur
-          Expanded(
-            flex: 4,
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.black87,
-                  fontWeight: FontWeight.w600),
-            ),
+            child: Text(value,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12)),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildDataRow(String label, String value,
-      {bool? isOk, bool isBold = false, String? comment, Color? valueColor}) {
-    Color? textColor = valueColor;
-    if (isOk != null) {
-      textColor = isOk ? Colors.green.shade700 : Colors.red.shade700;
+      );
+    } else {
+      ligne = LayoutBuilder(builder: (ctx, c) {
+        final bool etroit = c.maxWidth < 480;
+        if (etroit) {
+          // Téléphone : libellé au-dessus, valeur dessous (retour à la ligne)
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: labelStyle),
+              if (value.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(value, style: valueStyle),
+              ],
+            ],
+          );
+        }
+        // Grand écran : libellé à gauche, valeur à droite (largeur bornée)
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: Text(label, style: labelStyle)),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: c.maxWidth * 0.5),
+              child: Text(value, style: valueStyle, textAlign: TextAlign.right),
+            ),
+          ],
+        );
+      });
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 4.0),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 6.0),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 5,
-            child: Text(
-              label,
-              style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.grey.shade800,
-                  fontWeight: isBold ? FontWeight.bold : FontWeight.w500),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 4,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  value,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: textColor ?? Colors.black87,
-                      fontWeight: isBold ? FontWeight.bold : FontWeight.w600),
-                ),
-                if (comment != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2.0),
-                    child: Text(
-                      comment,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.green.shade700,
-                          fontStyle: FontStyle.italic),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          ligne,
+          if (comment != null) ...[
+            const SizedBox(height: 2),
+            Text(comment,
+                style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey,
+                    fontStyle: FontStyle.italic)),
+          ],
+          const Divider(height: 12, thickness: 0.5),
         ],
       ),
     );
   }
+
+  Widget _buildDataRowWithImage(String label, String value, String imagePath) {
+    final bool mobile = _mobile(context);
+    final TextStyle labelStyle =
+        TextStyle(color: Colors.black87, fontSize: mobile ? 13 : 14);
+    final TextStyle valueStyle = TextStyle(
+        fontWeight: FontWeight.w500,
+        color: Colors.black87,
+        fontSize: mobile ? 13 : 14);
+
+    final Widget image = ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Image.asset(
+        imagePath,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => Container(
+          width: 40,
+          height: 40,
+          color: Colors.grey.shade200,
+          child: const Icon(Icons.broken_image, color: Colors.grey, size: 20),
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(builder: (ctx, c) {
+            final bool etroit = c.maxWidth < 480;
+            if (etroit) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  image,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: labelStyle),
+                        const SizedBox(height: 2),
+                        Text(value, style: valueStyle),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                image,
+                const SizedBox(width: 12),
+                Expanded(child: Text(label, style: labelStyle)),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: c.maxWidth * 0.5),
+                  child: Text(value,
+                      style: valueStyle, textAlign: TextAlign.right),
+                ),
+              ],
+            );
+          }),
+          const Divider(height: 12, thickness: 0.5),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAccessoiresCard() {
+    final besoins = _besoinsAccessoires();
+    final manquants = besoins.where((b) => b.produit == null).toList();
+
+    String valeur(AccessoireBesoin b) {
+      final q = b.unite == 'm'
+          ? b.quantite.toStringAsFixed(1)
+          : b.quantite.toStringAsFixed(0);
+      if (b.produit == null) return '$q ${b.unite} — absent du catalogue';
+      if (b.prixUnitaire <= 0) return '$q ${b.unite} — prix non renseigné';
+      return '$q ${b.unite} × ${b.prixUnitaire.toStringAsFixed(2)} \$ = ${b.cout.toStringAsFixed(0)} \$';
+    }
+
+    return _buildInfoCard(
+        '  ACCESSOIRES ET MATÉRIEL DE RACCORDEMENT', Icons.handyman, [
+      ...besoins.map((b) => _buildDataRow(b.designation, valeur(b),
+          comment: b.note.isEmpty ? null : b.note)),
+      _buildDataRow('Total accessoires chiffrés',
+          '${_coutAccessoires().toStringAsFixed(0)} \$',
+          isBold: true),
+      if (manquants.isNotEmpty)
+        _buildDataRow('Statut',
+            '${manquants.length} accessoire(s) à ajouter dans le Catalogue (catégorie Accessoires)',
+            isOk: false),
+    ]);
+  }
+}
+
+class AccessoireBesoin {
+  final String designation;
+  final double quantite;
+  final String unite;
+  final String note;
+  final Map<String, dynamic>? produit;
+  final double prixUnitaire;
+
+  AccessoireBesoin({
+    required this.designation,
+    required this.quantite,
+    required this.unite,
+    required this.note,
+    required this.produit,
+    required this.prixUnitaire,
+  });
+
+  double get cout => prixUnitaire * quantite;
 }

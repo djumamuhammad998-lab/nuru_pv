@@ -56,13 +56,11 @@ class WeatherService {
         'tempMin': minTemp == 100 ? 15.0 : minTemp,
       };
     } catch (e) {
+      // On NE renvoie PLUS de valeurs factices (4.0 / 4.5 / 30 / 15) :
+      // l'erreur remonte, la page Saisie affiche « Impossible de trouver… »
+      // et la ville n'est pas enregistrée avec de fausses données.
       print("Erreur NASA POWER : $e");
-      return {
-        'pshDefavorable': 4.0,
-        'pshMoyen': 4.5,
-        'tempMax': 30.0,
-        'tempMin': 15.0
-      };
+      rethrow;
     }
   }
 

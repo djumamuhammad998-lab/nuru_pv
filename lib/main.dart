@@ -1,10 +1,17 @@
 import 'dart:io'; // ✅ Nécessaire pour Platform.isWindows
+import 'dart:convert'; // ✅ Pour décoder le JSON (Android)
 import 'package:flutter/foundation.dart'; // ✅ Pour kDebugMode
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:desktop_updater/desktop_updater.dart';
+import 'package:http/http.dart' as http; // ✅ Pour lire le fichier version.json
+import 'package:package_info_plus/package_info_plus.dart'; // ✅ Pour lire la version Android
+// ✅ Pour installer l'APK
 import 'json_file_update_recovery_store.dart';
+
+// ✅ Import du catalogue par défaut
+import 'core/constants/catalogue_defaut.dart';
 
 // ✅ Imports pour la licence et le démarrage
 import 'features/splash_page.dart';
@@ -19,7 +26,9 @@ import 'features/resultats/resultats_page.dart';
 import 'features/saisie/saisie_page.dart';
 import 'features/bibliotheque/bibliotheque_page.dart';
 import 'core/constants/constantes_page.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 // ============================================================
 // POINT D'ENTRÉE DE L'APPLICATION
 // ============================================================
@@ -33,8 +42,8 @@ Future<void> main() async {
   await Hive.initFlutter();
   final box = await Hive.openBox('nuru_db_v2');
 
-  // Initialisation de la bibliothèque par défaut
-  if (box.isEmpty) {
+  // ✅ 1. INITIALISATION DE LA BIBLIOTHÈQUE (CHARGES)
+  if (!box.containsKey('bibliotheque')) {
     await box.put('bibliotheque', [
       {
         'nom': 'Ampoule LED 9 W',
@@ -151,24 +160,38 @@ Future<void> main() async {
     ]);
   }
 
+  // ✅ 2. INITIALISATION DU CATALOGUE PAR DÉFAUT
+  final catalogueExistant = box.get('catalogue', defaultValue: []);
+  if (catalogueExistant is List && catalogueExistant.isEmpty) {
+    await box.put('catalogue', CatalogueDefaut.composants);
+    debugPrint(
+        "✅ Catalogue par défaut injecté : ${CatalogueDefaut.composants.length} composants.");
+  }
+
   // ============================================================
   // ✅ LANCEMENT DE L'APPLICATION AVEC LA PAGE DE DÉMARRAGE
   // ============================================================
-  runApp(const MaterialApp(
+  runApp(MaterialApp(
+    navigatorKey: navigatorKey,
     debugShowCheckedModeBanner: false,
-    home: SplashPage(),
+    home: const SplashPage(),
   ));
 
-  // ✅ MISE À JOUR UNIQUEMENT SUR WINDOWS
+  // ✅ MISE À JOUR POUR WINDOWS
   if (Platform.isWindows) {
-    _verifierMiseAJour();
+    _verifierMiseAJourWindows();
+  }
+
+  // ✅ MISE À JOUR POUR ANDROID
+  if (Platform.isAndroid) {
+    verifierMiseAJourAndroid();
   }
 }
 
 // ============================================================
 // LOGIQUE DE MISE À JOUR AUTOMATIQUE (Windows uniquement)
 // ============================================================
-void _verifierMiseAJour() async {
+void _verifierMiseAJourWindows() async {
   try {
     final directory = await getApplicationSupportDirectory();
     final recoveryFile = File('${directory.path}/update_recovery.json');
@@ -188,6 +211,64 @@ void _verifierMiseAJour() async {
     controller.checkForUpdates();
   } catch (e) {
     debugPrint("Erreur lors de la vérification des mises à jour : $e");
+  }
+}
+
+// ============================================================
+// LOGIQUE DE MISE À JOUR POUR ANDROID (Via version.json)
+// ============================================================
+Future<void> verifierMiseAJourAndroid() async {
+  try {
+    // Laisse le temps à l'app de s'afficher
+    await Future.delayed(const Duration(seconds: 5));
+
+    final packageInfo = await PackageInfo.fromPlatform();
+    final int versionActuelle = int.parse(packageInfo.buildNumber);
+
+    final url = Uri.parse(
+        'https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/version.json');
+    final response = await http.get(url);
+    if (response.statusCode != 200) return;
+
+    final data = jsonDecode(response.body);
+    final int versionNouvelle = data['versionCode'];
+    final bool obligatoire = data['obligatoire'] == true;
+
+    if (versionNouvelle <= versionActuelle) return;
+
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: !obligatoire,
+      builder: (ctx) => PopScope(
+        canPop: !obligatoire,
+        child: AlertDialog(
+          title: Text('Mise à jour ${data['versionName']} disponible'),
+          content:
+              Text(data['notes'] ?? 'Une nouvelle version est disponible.'),
+          actions: [
+            if (!obligatoire)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Plus tard'),
+              ),
+            ElevatedButton(
+              onPressed: () async {
+                await launchUrl(
+                  Uri.parse(data['apkUrl']),
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              child: const Text('Télécharger'),
+            ),
+          ],
+        ),
+      ),
+    );
+  } catch (e) {
+    debugPrint("Erreur MAJ Android : $e");
   }
 }
 
