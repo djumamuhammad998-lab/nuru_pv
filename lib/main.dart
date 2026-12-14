@@ -6,7 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:desktop_updater/desktop_updater.dart';
 import 'package:http/http.dart' as http; // ✅ Pour lire le fichier version.json
-import 'package:package_info_plus/package_info_plus.dart'; // ✅ Pour lire la version Android
+import 'package:package_info_plus/package_info_plus.dart'; // ✅ Pour lire la version (Android + Windows)
 // ✅ Pour installer l'APK
 import 'json_file_update_recovery_store.dart';
 
@@ -29,6 +29,11 @@ import 'core/constants/constantes_page.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+// ✅ Contrôleur de mise à jour Windows : un seul exemplaire, gardé vivant
+// pendant toute la session (créé dans main(), utilisé dans NuruPvApp).
+DesktopUpdaterController? updaterController;
+
 // ============================================================
 // POINT D'ENTRÉE DE L'APPLICATION
 // ============================================================
@@ -168,6 +173,11 @@ Future<void> main() async {
         "✅ Catalogue par défaut injecté : ${CatalogueDefaut.composants.length} composants.");
   }
 
+  // ✅ 3. CRÉATION DU CONTRÔLEUR DE MISE À JOUR (Windows) AVANT runApp
+  if (Platform.isWindows) {
+    await _creerControleurMiseAJourWindows();
+  }
+
   // ============================================================
   // ✅ LANCEMENT DE L'APPLICATION AVEC LA PAGE DE DÉMARRAGE
   // ============================================================
@@ -177,12 +187,9 @@ Future<void> main() async {
     home: const SplashPage(),
   ));
 
-  // ✅ MISE À JOUR POUR WINDOWS
-  if (Platform.isWindows) {
-    _verifierMiseAJourWindows();
-  }
-
   // ✅ MISE À JOUR POUR ANDROID
+  // (Windows : la vérification est lancée dans MainLayout.initState
+  //  et la fenêtre est affichée par UpdateDialogListener dans NuruPvApp)
   if (Platform.isAndroid) {
     verifierMiseAJourAndroid();
   }
@@ -190,27 +197,44 @@ Future<void> main() async {
 
 // ============================================================
 // LOGIQUE DE MISE À JOUR AUTOMATIQUE (Windows uniquement)
+// Flux hébergé sur GitHub Pages (dossier docs/updates du dépôt)
 // ============================================================
-void _verifierMiseAJourWindows() async {
+Future<void> _creerControleurMiseAJourWindows() async {
   try {
     final directory = await getApplicationSupportDirectory();
     final recoveryFile = File('${directory.path}/update_recovery.json');
     final recoveryStore = JsonFileUpdateRecoveryStore(recoveryFile);
 
-    final controller = DesktopUpdaterController(
+    updaterController = DesktopUpdaterController(
       appArchiveUrl: Uri.parse(
-          "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/app-archive.json"),
+          "https://djumamuhammad998-lab.github.io/nuru_pv/updates/app-archive.json"),
       expectedPackageId: "nuru_pv",
       recoveryStore: recoveryStore,
       trustedReleasePublicKeys: const {
-        "release-178a27647b4803c953be568a":
-            "CV2b60UlyMXsOPihp83INX/BqIypM6e417zxE3UnwCA=",
+        "release-ee8a837c25a662a3f0dcf258":
+            "eymKwSqef1zdx5UXkXZWvhI3fxECneao2nJcR4hB6Ag=",
       },
+      // La vérification est lancée par MainLayout (après la licence)
+      skipInitialVersionCheck: true,
+      // Textes de la fenêtre de mise à jour en français
+      localization: const DesktopUpdateLocalization(
+        updateAvailableText: "Mise à jour disponible",
+        newVersionAvailableText: "{} {} est disponible",
+        newVersionLongText: "Taille du téléchargement : {} Mo.",
+        restartText: "Installer la mise à jour",
+        warningTitleText: "Installer la mise à jour ?",
+        restartWarningText:
+            "L'application va se fermer puis redémarrer pour terminer l'installation.",
+        warningCancelText: "Plus tard",
+        warningConfirmText: "Installer",
+        upToDateTitleText: "Application à jour",
+        upToDateText: "{} est la dernière version.",
+        updateCheckFailedTitleText: "Vérification impossible",
+        updateCheckFailedText: "Vérifiez votre connexion internet.",
+      ),
     );
-
-    controller.checkForUpdates();
   } catch (e) {
-    debugPrint("Erreur lors de la vérification des mises à jour : $e");
+    debugPrint("Erreur création du contrôleur de mise à jour : $e");
   }
 }
 
@@ -300,7 +324,15 @@ class NuruPvApp extends StatelessWidget {
           radius: Radius.circular(4),
         ),
       ),
-      home: const MainLayout(),
+      // ✅ Sur Windows, UpdateDialogListener écoute le contrôleur et affiche
+      // la fenêtre "Mise à jour disponible" quand une nouvelle version existe.
+      home: Stack(
+        children: [
+          const MainLayout(),
+          if (updaterController != null)
+            UpdateDialogListener(controller: updaterController!),
+        ],
+      ),
     );
   }
 }
@@ -317,6 +349,9 @@ class MainLayout extends StatefulWidget {
 
 class _MainLayoutState extends State<MainLayout> {
   int _selectedIndex = 0;
+
+  // ✅ Version réelle de l'application (affichée dans la barre latérale)
+  String _version = '';
 
   final List<Widget> _pages = const [
     DashboardPage(),
@@ -355,6 +390,25 @@ class _MainLayoutState extends State<MainLayout> {
   ];
 
   final PageStorageBucket _bucket = PageStorageBucket();
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Lit la vraie version (pubspec.yaml) pour l'afficher
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _version = info.version);
+    }).catchError((e) {
+      debugPrint("Erreur lecture version : $e");
+    });
+
+    // Lance la vérification des mises à jour (Windows) une fois l'écran affiché
+    if (Platform.isWindows) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        updaterController?.checkVersion();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -496,7 +550,8 @@ class _MainLayoutState extends State<MainLayout> {
                     Padding(
                       padding: const EdgeInsets.all(20.0),
                       child: Text(
-                        'Version 1.0.0',
+                        // ✅ Vraie version lue depuis pubspec.yaml
+                        _version.isEmpty ? '' : 'Version $_version',
                         style: TextStyle(
                           color: Colors.white.withOpacity(0.4),
                           fontSize: 12,
