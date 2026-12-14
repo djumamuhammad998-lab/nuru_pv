@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 3,
+  "packageId": "nuru_pv",
+  "appName": "Nuru Pv",
+  "version": "1.0.5",
+  "buildNumber": 13,
+  "platform": "windows",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.5/build-13/windows/Nuru%20Pv-1.0.5-windows.zip",
+    "sha256": "76d12c5614f8cb58185a71b6c56d6a210cae0ec9cb78abf834ba29d5594b00c5",
+    "length": 20237743
+  },
+  "install": {
+    "strategy": "wholeDirectoryReplace"
+  },
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKeyId": "release-178a27647b4803c953be568a",
+    "value": "EzDimUHxvlmvUy9+lUhuAO0lTRP1CnxwSyGoZwsZwpipE2C/FtPlhz/4xSfNJXHbML1AbZnkQo4IKwArAroOCA=="
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-14T09:45:47.013997Z"
+}

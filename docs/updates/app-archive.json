@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 3,
+  "appName": "Nuru Pv",
+  "items": [
+    {
+      "version": "1.0.1",
+      "buildNumber": 3,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.1/build-3/windows/release.json"
+    },
+    {
+      "version": "1.0.5",
+      "buildNumber": 13,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.5/build-13/windows/release.json"
+    }
+  ],
+  "signature": {
+    "algorithm": "ed25519",
+    "publicKeyId": "release-178a27647b4803c953be568a",
+    "value": "u0a5EFGscWA+PdAADf/Xs//0mctwfrWSZYIugoQGCrOd1B2leeD4hwJj99yplhT3TpFjn+kvHk5GGSPYma4eBQ=="
+  }
+}
