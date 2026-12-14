@@ -7,18 +7,18 @@
     "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/app-archive.json"
   },
   "release": {
-    "version": "1.0.1",
-    "buildNumber": 3,
+    "version": "1.0.5",
+    "buildNumber": 13,
     "platform": "windows",
     "channel": "stable",
-    "path": "releases/stable/1.0.1/build-3/windows/release.json",
-    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.1/build-3/windows/release.json"
+    "path": "releases/stable/1.0.5/build-13/windows/release.json",
+    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.5/build-13/windows/release.json"
   },
   "artifact": {
-    "path": "releases/stable/1.0.1/build-3/windows/Nuru Pv-1.0.1-windows.zip",
-    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.1/build-3/windows/Nuru%20Pv-1.0.1-windows.zip",
+    "path": "releases/stable/1.0.5/build-13/windows/Nuru Pv-1.0.5-windows.zip",
+    "url": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/releases/stable/1.0.5/build-13/windows/Nuru%20Pv-1.0.5-windows.zip",
     "kind": "zip",
-    "sha256": "b5e7149e332919d4a51a9cc59468566f5210a1695f5499572271bffedcfc08e5",
-    "length": 19093531
+    "sha256": "76d12c5614f8cb58185a71b6c56d6a210cae0ec9cb78abf834ba29d5594b00c5",
+    "length": 20237743
   }
 }

@@ -31,6 +31,160 @@ class _ConstantesPageState extends State<ConstantesPage> {
   void _initialiserConstantes() {
     final demoData = [
       // --- A. FACTEURS GÉNÉRAUX ---
+      // lib/features/constantes/constantes_page.dart (Extrait de la méthode _initialiserConstantes)
+
+    
+      // ... (A. Facteurs généraux) ...
+
+      // --- B. TECHNOLOGIES BATTERIE ---
+      // ... (LiFePO4, AGM/Gel, OPzS/OPzV existants) ...
+
+      // ✅ NOUVELLES TECHNOLOGIES
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NMC — DoD',
+        'valeur': 0.80,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NMC — η',
+        'valeur': 0.95,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NMC — k_T',
+        'valeur': 1.00,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NMC — C-rate charge',
+        'valeur': 0.50,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NMC — V charge max',
+        'valeur': 16.8,
+        'unite': 'V',
+        'source': '4.2V/cellule'
+      },
+
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NCA — DoD',
+        'valeur': 0.80,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NCA — η',
+        'valeur': 0.95,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NCA — k_T',
+        'valeur': 1.00,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NCA — C-rate charge',
+        'valeur': 0.50,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NCA — V charge max',
+        'valeur': 16.8,
+        'unite': 'V',
+        'source': '4.2V/cellule'
+      },
+
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'LTO — DoD',
+        'valeur': 0.90,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'LTO — η',
+        'valeur': 0.98,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'LTO — k_T',
+        'valeur': 1.00,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'LTO — C-rate charge',
+        'valeur': 1.00,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'LTO — V charge max',
+        'valeur': 11.6,
+        'unite': 'V',
+        'source': '2.9V/cellule'
+      },
+
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NiCd — DoD',
+        'valeur': 0.80,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NiCd — η',
+        'valeur': 0.80,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NiCd — k_T',
+        'valeur': 0.90,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NiCd — C-rate charge',
+        'valeur': 0.20,
+        'unite': '-',
+        'source': 'Guide §6'
+      },
+      {
+        'categorie': 'B. Technologies batterie',
+        'nom': 'NiCd — V charge max',
+        'valeur': 14.5,
+        'unite': 'V',
+        'source': 'Guide §6'
+      },
+
+      // ... (le reste de vos constantes : C. Jours d'autonomie, D. Sections de câbles) ...
       {
         'categorie': 'A. Facteurs généraux',
         'nom': 'Résistivité du cuivre',

@@ -64,10 +64,9 @@ RLixqNUOWfmfVF0XExGhV6jVh0c9zPqU+qjPtRJz8lwmeqyawFZ+lTeCHQ==
       final deviceId = await getDeviceId();
       final licenseDeviceId = license.metadata?['deviceHash'];
 
-      if (deviceId == null || deviceId != licenseDeviceId) {
+      if (deviceId != licenseDeviceId) {
         return false;
       }
-
       return true;
     } catch (_) {
       return false;

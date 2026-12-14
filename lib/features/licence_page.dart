@@ -48,12 +48,10 @@ class _LicencePageState extends State<LicencePage> {
 
   void _importerLicence() async {
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-      );
+      final PlatformFile? fichier = await FilePicker.pickFile();
 
-      if (result != null && result.files.single.path != null) {
-        File file = File(result.files.single.path!);
+      if (fichier != null && fichier.path != null) {
+        File file = File(fichier.path!);
         await LicenseService.sauvegarderLicence(file);
 
         final valide = await LicenseService.verifierLicence();
@@ -201,7 +199,7 @@ class _LicencePageState extends State<LicencePage> {
                                 size: 20, color: Color(0xFF00C853)),
                             const SizedBox(width: 8),
                             const Text(
-                              'Support Technique',
+                              'Support Technique activation la licence ',
                               style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF1E3A5F),

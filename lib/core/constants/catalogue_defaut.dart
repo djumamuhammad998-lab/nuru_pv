@@ -1292,6 +1292,69 @@ class CatalogueDefaut {
           'specs': 'Entrée PV max 150 V • Sortie 45 A',
           'prix': '—'
         },
+        // lib/core/constants/catalogue_defaut.dart (Extrait)
+
+// ... (Panneaux solaires) ...
+
+        // ============================================================
+        // BATTERIES (Nouvelles technologies ajoutées)
+        // ============================================================
+        {
+          'categorie': 'Batteries',
+          'nom': 'NMC 12.8 V – 100 Ah',
+          'marque': 'Générique',
+          'famille': 'Lithium-Ion',
+          'technologie': 'NMC',
+          'tension': 12.8,
+          'capacite': 100.0,
+          'specs': '12.8 V • 100 Ah • NMC',
+          'prix': '—'
+        },
+        {
+          'categorie': 'Batteries',
+          'nom': 'NCA 12.8 V – 100 Ah',
+          'marque': 'Générique',
+          'famille': 'Lithium-Ion',
+          'technologie': 'NCA',
+          'tension': 12.8,
+          'capacite': 100.0,
+          'specs': '12.8 V • 100 Ah • NCA',
+          'prix': '—'
+        },
+        {
+          'categorie': 'Batteries',
+          'nom': 'LTO 12 V – 100 Ah',
+          'marque': 'Générique',
+          'famille': 'Lithium-Ion',
+          'technologie': 'LTO',
+          'tension': 12.0,
+          'capacite': 100.0,
+          'specs': '12 V • 100 Ah • LTO',
+          'prix': '—'
+        },
+        {
+          'categorie': 'Batteries',
+          'nom': 'NiCd 12 V – 100 Ah',
+          'marque': 'Générique',
+          'famille': 'Nickel-Cadmium',
+          'technologie': 'NiCd',
+          'tension': 12.0,
+          'capacite': 100.0,
+          'specs': '12 V • 100 Ah • NiCd',
+          'prix': '—'
+        },
+        {
+          'categorie': 'Batteries',
+          'nom': 'LiFePO4 12.8 V – 50 Ah',
+          'marque': 'Générique',
+          'famille': 'Lithium-Ion',
+          'technologie': 'LiFePO4',
+          'tension': 12.8,
+          'capacite': 50.0,
+          'specs': '12.8 V • 50 Ah • LiFePO4',
+          'prix': '—'
+        },
+        // ... (le reste de vos batteries existantes : AGM, Gel, OPzS, etc.) ...
         {
           'categorie': 'Régulateurs',
           'nom': 'MPPT 150/60',
