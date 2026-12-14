@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../core/services/license_service.dart';
 import 'licence_page.dart';
 import '../main.dart';
@@ -24,27 +23,18 @@ class _SplashPageState extends State<SplashPage> {
     await Future.delayed(const Duration(milliseconds: 5000));
 
     // Vérifier la licence
-    bool estLicenceValide = false;
-    if (false) {
-      // ⚠️ FORCE LE MODE CLIENT
-      estLicenceValide = true;
-    } else {
-      estLicenceValide = await LicenseService.verifierLicence();
-    }
+    final estLicenceValide = await LicenseService.verifierLicence();
 
     if (!mounted) return;
 
-    // Rediriger vers la bonne page
-    if (estLicenceValide) {
-      Navigator.of(context).pushReplacement(
-        // ✅ On s'assure que NuruPvApp est bien orthographié
-        MaterialPageRoute(builder: (context) => const NuruPvApp()),
-      );
-    } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (context) => const LicencePage()),
-      );
-    }
+    // Rediriger vers la bonne page (et vider la pile de navigation)
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (context) =>
+            estLicenceValide ? const NuruPvApp() : const LicencePage(),
+      ),
+      (route) => false,
+    );
   }
 
   @override
@@ -61,7 +51,7 @@ class _SplashPageState extends State<SplashPage> {
 
           // Filtre sombre pour la lisibilité
           Container(
-            color: Colors.black.withOpacity(0.4),
+            color: Colors.black.withValues(alpha: 0.4),
           ),
 
           // Le contenu

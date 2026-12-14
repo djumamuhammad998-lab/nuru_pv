@@ -1,8 +1,9 @@
 import 'dart:io';
-import '../../main.dart'; // Ajustez le chemin selon l'emplacement de votre fichier NuruPvApp
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../main.dart'; // NuruPvApp
 import '../core/services/license_service.dart';
 
 class LicencePage extends StatefulWidget {
@@ -14,6 +15,7 @@ class LicencePage extends StatefulWidget {
 
 class _LicencePageState extends State<LicencePage> {
   String _deviceId = 'Chargement...';
+  bool _enCours = false; // ✅ Évite les clics multiples pendant l'import
 
   @override
   void initState() {
@@ -21,13 +23,21 @@ class _LicencePageState extends State<LicencePage> {
     _chargerDeviceId();
   }
 
-  void _chargerDeviceId() async {
+  Future<void> _chargerDeviceId() async {
     final id = await LicenseService.getDeviceId();
+    if (!mounted) return;
     setState(() => _deviceId = id);
   }
 
-  // ✅ Fonction pour contacter le support via WhatsApp
-  void _contacterSupport() async {
+  void _afficher(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
+  // Contacter le support via WhatsApp
+  Future<void> _contacterSupport() async {
     const String numeroWhatsApp = "243998344301"; // Numéro sans le +
     final String message =
         "Bonjour MHD TECH, je souhaite activer ma licence NURU PV. Voici mon ID Machine : $_deviceId";
@@ -36,61 +46,71 @@ class _LicencePageState extends State<LicencePage> {
         "https://wa.me/$numeroWhatsApp?text=${Uri.encodeComponent(message)}");
 
     if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Impossible d\'ouvrir WhatsApp.'),
-              backgroundColor: Colors.red),
-        );
-      }
+      _afficher('Impossible d\'ouvrir WhatsApp.');
     }
   }
 
-  void _importerLicence() async {
+  // Supprime le fichier de licence refusé
+  Future<void> _supprimerLicenceInvalide() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final f = File('${dir.path}/license.lic');
+      if (await f.exists()) await f.delete();
+    } catch (_) {
+      // Pas bloquant
+    }
+  }
+
+  Future<void> _importerLicence() async {
+    if (_enCours) return;
+    setState(() => _enCours = true);
+
     try {
       final PlatformFile? fichier = await FilePicker.pickFile();
+      if (fichier == null) {
+        // L'utilisateur a annulé la sélection
+        return;
+      }
 
-      if (fichier != null && fichier.path != null) {
-        File file = File(fichier.path!);
-        await LicenseService.sauvegarderLicence(file);
+      final bytes = await fichier.readAsBytes();
+      if (bytes.isEmpty) {
+        _afficher('Le fichier est vide.');
+        return;
+      }
 
-        final valide = await LicenseService.verifierLicence();
-        if (valide) {
-          runApp(const NuruPvApp());
-        } else {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                  content: Text('Licence invalide ou corrompue.'),
-                  backgroundColor: Colors.red),
-            );
-          }
-        }
+      await LicenseService.sauvegarderLicenceBytes(bytes);
+      final valide = await LicenseService.verifierLicence();
+
+      if (!mounted) return;
+      if (valide) {
+        // ✅ Vide la pile et ouvre l'application
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const NuruPvApp()),
+          (route) => false,
+        );
+      } else {
+        await _supprimerLicenceInvalide();
+        _afficher('Licence refusée : ${LicenseService.derniereRaison}');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Erreur lors de l\'importation : $e'),
-              backgroundColor: Colors.red),
-        );
-      }
+      _afficher('Erreur lors de l\'importation : $e');
+    } finally {
+      if (mounted) setState(() => _enCours = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // ✅ 1. FOND DÉGRADÉ (Bleu foncé NURU PV vers un bleu plus clair)
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color(0xFF1E3A5F), // Bleu foncé
-              Color(0xFF2C3E50), // Bleu gris
-              Color(0xFF00C853), // Touche de vert
+              Color(0xFF1E3A5F),
+              Color(0xFF2C3E50),
+              Color(0xFF00C853),
             ],
             stops: [0.0, 0.7, 1.0],
           ),
@@ -104,10 +124,9 @@ class _LicencePageState extends State<LicencePage> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                // ✅ 2. OMBRE PORTÉE (Effet de profondeur)
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.3),
+                    color: Colors.black.withValues(alpha: 0.3),
                     blurRadius: 30,
                     offset: const Offset(0, 15),
                   ),
@@ -116,19 +135,16 @@ class _LicencePageState extends State<LicencePage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Icône
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00C853).withOpacity(0.1),
+                      color: const Color(0xFF00C853).withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.lock_outline,
                         size: 50, color: Color(0xFF1E3A5F)),
                   ),
                   const SizedBox(height: 20),
-
-                  // Titre
                   const Text(
                     'Activation de NURU PV',
                     style: TextStyle(
@@ -137,8 +153,6 @@ class _LicencePageState extends State<LicencePage> {
                         color: Color(0xFF1E3A5F)),
                   ),
                   const SizedBox(height: 12),
-
-                  // Texte explicatif
                   const Text(
                     'Une licence valide est requise pour utiliser ce logiciel. Veuillez contacter le support avec votre ID Machine ci-dessous pour obtenir votre fichier de licence.',
                     textAlign: TextAlign.center,
@@ -179,27 +193,27 @@ class _LicencePageState extends State<LicencePage> {
                   ),
                   const SizedBox(height: 25),
 
-                  // ✅ 3. BLOC CONTACT (Design épuré)
+                  // Bloc contact
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00C853).withOpacity(0.05),
+                      color: const Color(0xFF00C853).withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color: const Color(0xFF00C853).withOpacity(0.3),
+                          color: const Color(0xFF00C853).withValues(alpha: 0.3),
                           width: 1.5),
                     ),
                     child: Column(
                       children: [
-                        Row(
+                        const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.support_agent,
+                            Icon(Icons.support_agent,
                                 size: 20, color: Color(0xFF00C853)),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Support Technique activation la licence ',
+                            SizedBox(width: 8),
+                            Text(
+                              'Support Technique activation la licence',
                               style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF1E3A5F),
@@ -224,8 +238,7 @@ class _LicencePageState extends State<LicencePage> {
                           label: const Text('Contacter via WhatsApp',
                               style: TextStyle(fontWeight: FontWeight.bold)),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor:
-                                const Color(0xFF25D366), // Vert WhatsApp
+                            backgroundColor: const Color(0xFF25D366),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 20, vertical: 12),
@@ -239,18 +252,33 @@ class _LicencePageState extends State<LicencePage> {
                   ),
                   const SizedBox(height: 30),
 
-                  // ✅ 4. BOUTON D'IMPORTATION (Design mis en avant)
+                  // Bouton d'importation
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: _importerLicence,
-                      icon: const Icon(Icons.file_upload, size: 24),
-                      label: const Text('Importer le fichier .lic',
-                          style: TextStyle(
+                      onPressed: _enCours ? null : _importerLicence,
+                      icon: _enCours
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 3,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.file_upload, size: 24),
+                      label: Text(
+                          _enCours
+                              ? 'Vérification...'
+                              : 'Importer le fichier .lic',
+                          style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF1E3A5F),
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor:
+                            const Color(0xFF1E3A5F).withValues(alpha: 0.7),
+                        disabledForegroundColor: Colors.white70,
                         padding: const EdgeInsets.symmetric(vertical: 18),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),

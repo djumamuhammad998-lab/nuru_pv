@@ -15,7 +15,6 @@ import 'core/constants/catalogue_defaut.dart';
 
 // ✅ Imports pour la licence et le démarrage
 import 'features/splash_page.dart';
-import 'core/services/license_service.dart';
 
 import 'features/dashboard/dashboard_page.dart';
 import 'features/mode_emploi_page.dart';
@@ -179,20 +178,36 @@ Future<void> main() async {
   }
 
   // ============================================================
-  // ✅ LANCEMENT DE L'APPLICATION AVEC LA PAGE DE DÉMARRAGE
+  // ✅ LANCEMENT DE L'APPLICATION
+  // Un SEUL MaterialApp (un seul Navigator) pour toute l'application.
+  // Le thème est défini ici et s'applique à toutes les pages
+  // (splash, licence, application principale).
   // ============================================================
   runApp(MaterialApp(
     navigatorKey: navigatorKey,
+    title: 'NURU PV',
     debugShowCheckedModeBanner: false,
+    scrollBehavior: const MaterialScrollBehavior().copyWith(
+      scrollbars: true,
+      overscroll: false,
+    ),
+    theme: ThemeData(
+      brightness: Brightness.light,
+      primaryColor: const Color(0xFF00C853),
+      scaffoldBackgroundColor: const Color(0xFFF5F6F8),
+      useMaterial3: true,
+      scrollbarTheme: const ScrollbarThemeData(
+        thumbVisibility: WidgetStatePropertyAll(true),
+        trackVisibility: WidgetStatePropertyAll(true),
+        thickness: WidgetStatePropertyAll(8.0),
+        radius: Radius.circular(4),
+      ),
+    ),
     home: const SplashPage(),
   ));
 
-  // ✅ MISE À JOUR POUR ANDROID
-  // (Windows : la vérification est lancée dans MainLayout.initState
-  //  et la fenêtre est affichée par UpdateDialogListener dans NuruPvApp)
-  if (Platform.isAndroid) {
-    verifierMiseAJourAndroid();
-  }
+  // ✅ Les mises à jour (Windows et Android) sont lancées dans
+  // MainLayout.initState, c'est-à-dire seulement APRÈS la licence.
 }
 
 // ============================================================
@@ -244,7 +259,7 @@ Future<void> _creerControleurMiseAJourWindows() async {
 Future<void> verifierMiseAJourAndroid() async {
   try {
     // Laisse le temps à l'app de s'afficher
-    await Future.delayed(const Duration(seconds: 5));
+    await Future.delayed(const Duration(seconds: 3));
 
     final packageInfo = await PackageInfo.fromPlatform();
     final int versionActuelle = int.parse(packageInfo.buildNumber);
@@ -260,6 +275,7 @@ Future<void> verifierMiseAJourAndroid() async {
 
     if (versionNouvelle <= versionActuelle) return;
 
+    // ✅ Avec un seul MaterialApp, navigatorKey.currentContext fonctionne
     final context = navigatorKey.currentContext;
     if (context == null) return;
 
@@ -297,42 +313,22 @@ Future<void> verifierMiseAJourAndroid() async {
 }
 
 // ============================================================
-// APPLICATION PRINCIPALE
+// APPLICATION PRINCIPALE (sans MaterialApp : le Navigator est
+// celui défini dans main())
 // ============================================================
 class NuruPvApp extends StatelessWidget {
   const NuruPvApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      title: 'NURU PV',
-      debugShowCheckedModeBanner: false,
-      scrollBehavior: const MaterialScrollBehavior().copyWith(
-        scrollbars: true,
-        overscroll: false,
-      ),
-      theme: ThemeData(
-        brightness: Brightness.light,
-        primaryColor: const Color(0xFF00C853),
-        scaffoldBackgroundColor: const Color(0xFFF5F6F8),
-        useMaterial3: true,
-        scrollbarTheme: const ScrollbarThemeData(
-          thumbVisibility: WidgetStatePropertyAll(true),
-          trackVisibility: WidgetStatePropertyAll(true),
-          thickness: WidgetStatePropertyAll(8.0),
-          radius: Radius.circular(4),
-        ),
-      ),
-      // ✅ Sur Windows, UpdateDialogListener écoute le contrôleur et affiche
-      // la fenêtre "Mise à jour disponible" quand une nouvelle version existe.
-      home: Stack(
-        children: [
-          const MainLayout(),
-          if (updaterController != null)
-            UpdateDialogListener(controller: updaterController!),
-        ],
-      ),
+    // ✅ Sur Windows, UpdateDialogListener écoute le contrôleur et affiche
+    // la fenêtre "Mise à jour disponible" quand une nouvelle version existe.
+    return Stack(
+      children: [
+        const MainLayout(),
+        if (updaterController != null)
+          UpdateDialogListener(controller: updaterController!),
+      ],
     );
   }
 }
@@ -408,6 +404,13 @@ class _MainLayoutState extends State<MainLayout> {
         updaterController?.checkVersion();
       });
     }
+
+    // Lance la vérification des mises à jour (Android) après la licence
+    if (Platform.isAndroid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        verifierMiseAJourAndroid();
+      });
+    }
   }
 
   @override
@@ -469,7 +472,7 @@ class _MainLayoutState extends State<MainLayout> {
                           ),
                         ),
                         tileColor: isSelected
-                            ? const Color(0xFF00C853).withOpacity(0.15)
+                            ? const Color(0xFF00C853).withValues(alpha: 0.15)
                             : Colors.transparent,
                         onTap: () {
                           setState(() {
@@ -553,7 +556,7 @@ class _MainLayoutState extends State<MainLayout> {
                         // ✅ Vraie version lue depuis pubspec.yaml
                         _version.isEmpty ? '' : 'Version $_version',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.4),
+                          color: Colors.white.withValues(alpha: 0.4),
                           fontSize: 12,
                         ),
                       ),
@@ -597,12 +600,12 @@ class _MainLayoutState extends State<MainLayout> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: isSelected
-                ? const Color(0xFF00C853).withOpacity(0.15)
+                ? const Color(0xFF00C853).withValues(alpha: 0.15)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isSelected
-                  ? const Color(0xFF00C853).withOpacity(0.5)
+                  ? const Color(0xFF00C853).withValues(alpha: 0.5)
                   : Colors.transparent,
               width: 1,
             ),
