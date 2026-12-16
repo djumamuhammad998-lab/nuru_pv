@@ -15,7 +15,8 @@ class LicencePage extends StatefulWidget {
 
 class _LicencePageState extends State<LicencePage> {
   String _deviceId = 'Chargement...';
-  bool _enCours = false; // ✅ Évite les clics multiples pendant l'import
+  bool _enCours = false; // Évite les clics multiples pendant l'import
+  String _derniereErreur = ''; // Reste affichée sur la page
 
   @override
   void initState() {
@@ -24,15 +25,24 @@ class _LicencePageState extends State<LicencePage> {
   }
 
   Future<void> _chargerDeviceId() async {
-    final id = await LicenseService.getDeviceId();
-    if (!mounted) return;
-    setState(() => _deviceId = id);
+    try {
+      final id = await LicenseService.getDeviceId();
+      if (!mounted) return;
+      setState(() => _deviceId = id);
+    } catch (e) {
+      if (mounted) setState(() => _deviceId = 'Erreur ID : $e');
+    }
   }
 
   void _afficher(String message) {
     if (!mounted) return;
+    setState(() => _derniereErreur = message);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 10),
+      ),
     );
   }
 
@@ -45,8 +55,12 @@ class _LicencePageState extends State<LicencePage> {
     final Uri url = Uri.parse(
         "https://wa.me/$numeroWhatsApp?text=${Uri.encodeComponent(message)}");
 
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      _afficher('Impossible d\'ouvrir WhatsApp.');
+    try {
+      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        _afficher('Impossible d\'ouvrir WhatsApp.');
+      }
+    } catch (e) {
+      _afficher('Impossible d\'ouvrir WhatsApp : $e');
     }
   }
 
@@ -63,7 +77,10 @@ class _LicencePageState extends State<LicencePage> {
 
   Future<void> _importerLicence() async {
     if (_enCours) return;
-    setState(() => _enCours = true);
+    setState(() {
+      _enCours = true;
+      _derniereErreur = '';
+    });
 
     try {
       final PlatformFile? fichier = await FilePicker.pickFile();
@@ -83,14 +100,15 @@ class _LicencePageState extends State<LicencePage> {
 
       if (!mounted) return;
       if (valide) {
-        // ✅ Vide la pile et ouvre l'application
+        // Vide la pile et ouvre l'application
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const NuruPvApp()),
           (route) => false,
         );
       } else {
+        final raison = LicenseService.derniereRaison;
         await _supprimerLicenceInvalide();
-        _afficher('Licence refusée : ${LicenseService.derniereRaison}');
+        _afficher('Licence refusée : $raison');
       }
     } catch (e) {
       _afficher('Erreur lors de l\'importation : $e');
@@ -212,12 +230,14 @@ class _LicencePageState extends State<LicencePage> {
                             Icon(Icons.support_agent,
                                 size: 20, color: Color(0xFF00C853)),
                             SizedBox(width: 8),
-                            Text(
-                              'Support Technique activation la licence',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E3A5F),
-                                  fontSize: 16),
+                            Flexible(
+                              child: Text(
+                                'Support Technique activation la licence',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1E3A5F),
+                                    fontSize: 16),
+                              ),
                             ),
                           ],
                         ),
@@ -286,6 +306,16 @@ class _LicencePageState extends State<LicencePage> {
                       ),
                     ),
                   ),
+
+                  // Message d'erreur qui reste visible (copiable)
+                  if (_derniereErreur.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    SelectableText(
+                      _derniereErreur,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                    ),
+                  ],
                 ],
               ),
             ),

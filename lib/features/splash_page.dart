@@ -19,12 +19,20 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _initialiserApplication() async {
-    // ✅ Délai de 5 secondes (5000 millisecondes)
-    await Future.delayed(const Duration(milliseconds: 5000));
+    // Durée minimale d'affichage de l'écran de démarrage
+    final delai = Future.delayed(const Duration(seconds: 3));
 
-    // Vérifier la licence
-    final estLicenceValide = await LicenseService.verifierLicence();
+    // Vérification de la licence, protégée contre toute erreur
+    bool estLicenceValide = false;
+    try {
+      estLicenceValide = await LicenseService.verifierLicence()
+          .timeout(const Duration(seconds: 15));
+    } catch (e) {
+      debugPrint('Erreur vérification licence : $e');
+      estLicenceValide = false;
+    }
 
+    await delai;
     if (!mounted) return;
 
     // Rediriger vers la bonne page (et vider la pile de navigation)
@@ -45,14 +53,14 @@ class _SplashPageState extends State<SplashPage> {
         children: [
           // L'image de fond
           Image.asset(
-            'assets/images/fond.PNG', // Assurez-vous que le nom exact correspond
+            'assets/images/fond.PNG',
             fit: BoxFit.cover,
+            errorBuilder: (context, error, stack) =>
+                Container(color: const Color(0xFF1E3A5F)),
           ),
 
           // Filtre sombre pour la lisibilité
-          Container(
-            color: Colors.black.withValues(alpha: 0.4),
-          ),
+          Container(color: Colors.black.withValues(alpha: 0.4)),
 
           // Le contenu
           Center(

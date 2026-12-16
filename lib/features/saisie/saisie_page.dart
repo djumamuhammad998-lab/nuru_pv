@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'dart:convert';
 import '../../core/services/weather_service.dart';
 import '../../core/models/site_data.dart';
+import '../../core/calculs/battery_calculator.dart';
 import '../../core/calculs/groupe_calculator.dart';
 import '../../core/constants/calc_constants.dart';
 import '../../core/data/villes_rdc_data.dart';
@@ -192,7 +193,9 @@ class _SaisiePageState extends State<SaisiePage> {
         _longueurAcController.text = params['longueurAc'].toString();
       if (params['tensionBus'] != null) {
         double tb = (params['tensionBus'] as num).toDouble();
-        _selectedTensionBus = tb == 0 ? 'Auto' : tb.toStringAsFixed(0);
+        _selectedTensionBus = tb == 0 || params['tensionBusAuto'] == true
+            ? 'Auto'
+            : tb.toStringAsFixed(0);
         if (!_tensionBusList.contains(_selectedTensionBus))
           _selectedTensionBus = 'Auto';
       }
@@ -271,10 +274,7 @@ class _SaisiePageState extends State<SaisiePage> {
 
   void _chargerComposantsCatalogue() {
     final List<dynamic> catalogue = _box.get('catalogue', defaultValue: []);
-    double tensionBusCible = 48.0;
-    if (_selectedTensionBus != 'Auto') {
-      tensionBusCible = double.tryParse(_selectedTensionBus) ?? 48.0;
-    }
+    final double tensionBusCible = _busEffectif;
 
     setState(() {
       _modulesPvList = [
@@ -517,16 +517,13 @@ class _SaisiePageState extends State<SaisiePage> {
 
   /// Tension de bus réellement enregistrée (Auto = 48 V, comme à l'enregistrement).
   double get _busEffectif {
-    if (_selectedTensionBus == 'Auto') return 48.0;
+    if (_selectedTensionBus == 'Auto') {
+      return tensionBusConseillee(_bilanCharges().puissanceInstallee);
+    }
     return double.tryParse(_selectedTensionBus) ?? 48.0;
   }
 
-  bool get _techLithium =>
-      const ['LiFePO4', 'NMC', 'NCA', 'LTO'].contains(_selectedTechno);
-
-  /// Technologies pour lesquelles BatteryCalculator a des paramètres propres.
-  bool get _techModelisee =>
-      const ['LiFePO4', 'AGM', 'Gel', 'OPzS', 'OPzV'].contains(_selectedTechno);
+  BatteryParams get _batterie => BatteryParams.pour(_selectedTechno);
 
   bool get _secoursReseau =>
       _selectedTypeSysteme == 'Hybride' &&
@@ -538,30 +535,14 @@ class _SaisiePageState extends State<SaisiePage> {
 
   bool get _hybrideAvecChargeur => _secoursReseau || _secoursGroupe;
 
-  /// Paramètres batterie (identiques à BatteryCalculator, Guide §6.4–6.5).
-  Map<String, double> _paramsTechno() {
-    switch (_selectedTechno) {
-      case 'AGM':
-      case 'Gel':
-      case 'OPzS':
-      case 'OPzV':
-        return {
-          'dod': 0.50,
-          'rend': 0.85,
-          'kT': 0.95,
-          'cCharge': 0.20,
-          'cDecharge': 0.20
-        };
-      default: // LiFePO4 (et valeurs par défaut du calculateur)
-        return {
-          'dod': 0.80,
-          'rend': 0.95,
-          'kT': 1.00,
-          'cCharge': 0.50,
-          'cDecharge': 1.00
-        };
-    }
-  }
+  /// Paramètres batterie (mêmes que BatteryCalculator).
+  Map<String, double> _paramsTechno() => {
+        'dod': _batterie.dod,
+        'rend': _batterie.rendement,
+        'kT': _batterie.kT,
+        'cCharge': _batterie.cRateCharge,
+        'cDecharge': _batterie.cRateDecharge,
+      };
 
   _BilanCharges _bilanCharges() {
     final charges = _box.get('projet_charges', defaultValue: []) as List;
@@ -716,10 +697,7 @@ class _SaisiePageState extends State<SaisiePage> {
       );
     }
 
-    double tensionBus = 48.0;
-    if (_selectedTensionBus != 'Auto') {
-      tensionBus = double.tryParse(_selectedTensionBus) ?? 48.0;
-    }
+    final double tensionBus = _busEffectif;
 
     final iMaxReg = _valNum(reg, 'courant');
     final vMaxReg = _valNum(reg, 'vMpptMax');
@@ -895,15 +873,6 @@ class _SaisiePageState extends State<SaisiePage> {
   // ✅ CONTRÔLES — TECHNOLOGIE DE BATTERIE
   // ============================================================
   List<_AlerteComposant> _alertesTechnologie() {
-    if (!_techModelisee) {
-      return [
-        _warn('Technologie non modélisée',
-            'Le calcul de capacité n\'a pas de paramètres propres pour « $_selectedTechno » : les valeurs LiFePO4 (DoD 80 %, rendement 95 %) seront utilisées par défaut.',
-            suggestion:
-                'Pour un dimensionnement fiable, choisissez LiFePO4, AGM, Gel, OPzS ou OPzV.',
-            image: 'batterie.jpg')
-      ];
-    }
     final p = _paramsTechno();
     return [
       _ok('Technologie ${_selectedTechno} modélisée',
@@ -918,8 +887,8 @@ class _SaisiePageState extends State<SaisiePage> {
   List<_AlerteComposant> _alertesSecours() {
     final l = <_AlerteComposant>[];
     final aut = _lireNombre(_autonomieController) ?? 1.0;
-    final lith = _techLithium;
-    final technoTxt = lith ? 'Lithium' : 'Plomb';
+    final lith = _batterie.autonomieCourte;
+    final technoTxt = _batterie.famille;
     final critique = _selectedChargeCritique == 'Oui';
 
     if (_selectedTypeSysteme == 'Autonome') {
@@ -1030,12 +999,12 @@ class _SaisiePageState extends State<SaisiePage> {
     }
 
     final bus = _busEffectif;
-    final coef = _techLithium ? 0.5 : 0.2;
+    final coef = _batterie.cChargeur;
     final iMin = coef * est.capaciteInstalleeAh;
 
     if (_secoursReseau) {
       l.add(_ok('Secours réseau : exigences',
-          'Capacité batterie ≈ ${est.capaciteInstalleeAh.toStringAsFixed(0)} Ah → l\'onduleur-chargeur doit fournir ≥ ${iMin.toStringAsFixed(0)} A (${coef.toStringAsFixed(1)} C).\nPrévoir un relais de transfert/découplage, un disjoncteur AC et un différentiel 30 mA.',
+          'Capacité batterie ≈ ${est.capaciteInstalleeAh.toStringAsFixed(0)} Ah → l\'onduleur-chargeur doit fournir ≥ ${iMin.toStringAsFixed(0)} A (${coef.toStringAsFixed(2)} C).\nPrévoir un relais de transfert/découplage, un disjoncteur AC et un différentiel 30 mA.',
           image: 'onduleur.jpg'));
     }
 
@@ -1142,7 +1111,7 @@ class _SaisiePageState extends State<SaisiePage> {
     final est = _estimerBatterie();
     final b = _bilanCharges();
     if (est != null) {
-      if (!_techLithium && est.branches > 4) {
+      if (_batterie.estPlomb && est.branches > 4) {
         l.add(_warn('Trop de branches plomb en parallèle',
             '${est.branches} branches en parallèle : au-delà de 4, les déséquilibres de courant usent prématurément le parc.',
             suggestion:
@@ -1266,14 +1235,14 @@ class _SaisiePageState extends State<SaisiePage> {
 
     final est = _hybrideAvecChargeur ? _estimerBatterie() : null;
     if (est != null && chg > 0) {
-      final coefMin = _techLithium ? 0.5 : 0.2;
-      final coefMax = _techLithium ? 1.0 : 0.3;
+      final coefMin = _batterie.cChargeur;
+      final coefMax = _batterie.cChargeurMax;
       final chgTotal = chg * nOnd;
       final mini = coefMin * est.capaciteInstalleeAh;
       final maxi = coefMax * est.capaciteInstalleeAh;
       if (chgTotal < mini) {
         l.add(_warn('Chargeur trop faible pour la batterie',
-            'Chargeur : ${chgTotal.toStringAsFixed(0)} A, alors que la batterie (≈ ${est.capaciteInstalleeAh.toStringAsFixed(0)} Ah) demande ≥ ${mini.toStringAsFixed(0)} A (${coefMin.toStringAsFixed(1)} C). Recharge complète ≈ ${(est.capaciteInstalleeAh / chgTotal).toStringAsFixed(0)} h.',
+            'Chargeur : ${chgTotal.toStringAsFixed(0)} A, alors que la batterie (≈ ${est.capaciteInstalleeAh.toStringAsFixed(0)} Ah) demande ≥ ${mini.toStringAsFixed(0)} A (${coefMin.toStringAsFixed(2)} C). Recharge complète ≈ ${(est.capaciteInstalleeAh / chgTotal).toStringAsFixed(0)} h.',
             suggestion:
                 'Choisissez un onduleur-chargeur d\'au moins ${mini.toStringAsFixed(0)} A, ou ajoutez un chargeur externe.',
             image: 'onduleur.jpg'));
@@ -1317,10 +1286,8 @@ class _SaisiePageState extends State<SaisiePage> {
     final l = <_AlerteComposant>[];
 
     if (_selectedTensionBus == 'Auto') {
-      l.add(_ok('Bus en mode Auto', 'Le bus enregistré sera 48 V.',
-          suggestion: recommande < 48
-              ? 'Pour ${p.toStringAsFixed(0)} W installés, le bus conseillé est ${recommande.toStringAsFixed(0)} V : sélectionnez-le pour réduire le coût des batteries.'
-              : ''));
+      l.add(_ok('Bus en mode Auto',
+          'Pour ${p.toStringAsFixed(0)} W installés, le bus retenu est ${recommande.toStringAsFixed(0)} V.'));
     } else if (bus < recommande) {
       l.add(_warn('Tension de bus trop basse',
           'Pour ${p.toStringAsFixed(0)} W installés, un bus de ${bus.toStringAsFixed(0)} V implique des courants importants (≈ ${(p / bus).toStringAsFixed(0)} A).',
@@ -1775,9 +1742,8 @@ class _SaisiePageState extends State<SaisiePage> {
       'performanceRatio':
           double.tryParse(_performanceRatioController.text) ?? 0.65,
       'autonomie': double.tryParse(_autonomieController.text) ?? 1.0,
-      'tensionBus': _selectedTensionBus == 'Auto'
-          ? 48.0
-          : double.tryParse(_selectedTensionBus) ?? 48.0,
+      'tensionBus': _busEffectif,
+      'tensionBusAuto': _selectedTensionBus == 'Auto',
       'typeSysteme': _selectedTypeSysteme,
       'secours': _selectedSecours,
       'chargeCritique': _selectedChargeCritique,
@@ -2681,12 +2647,8 @@ class _SaisiePageState extends State<SaisiePage> {
     bool isReseau = _selectedSecours == 'Réseau';
     bool isGroupe =
         _selectedSecours == 'Groupe' || _selectedSecours == 'Réseau + groupe';
-    final isLithium = _selectedTechno.contains('LiFePO4') ||
-        _selectedTechno.contains('NMC') ||
-        _selectedTechno.contains('NCA') ||
-        _selectedTechno.contains('LTO');
-    final courantMin = isLithium ? '0,5' : '0,2';
-    final technoText = isLithium ? 'Lithium' : 'Plomb';
+    final courantMin = _batterie.cChargeur.toString().replaceAll('.', ',');
+    final technoText = _batterie.famille;
 
     return Card(
       color: Colors.blue.shade50,
@@ -2727,12 +2689,9 @@ class _SaisiePageState extends State<SaisiePage> {
   }
 
   Widget _buildInfoAutonomeCard() {
-    final isLithium = _selectedTechno.contains('LiFePO4') ||
-        _selectedTechno.contains('NMC') ||
-        _selectedTechno.contains('NCA') ||
-        _selectedTechno.contains('LTO');
-    final autonomieConseillee = isLithium ? '1–2 jours' : '2–3 jours';
-    final technoText = isLithium ? 'Lithium' : 'Plomb';
+    final autonomieConseillee =
+        _batterie.autonomieCourte ? '1–2 jours' : '2–3 jours';
+    final technoText = _batterie.famille;
 
     return Card(
       color: Colors.orange.shade50,

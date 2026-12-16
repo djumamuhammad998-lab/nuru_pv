@@ -1,5 +1,7 @@
 // lib/core/calculs/groupe_calculator.dart
 
+import 'battery_calculator.dart';
+
 class GroupeResult {
   final bool applicable; // true si hybride avec groupe
   final double courantChargeBatterie; // A
@@ -55,13 +57,9 @@ class GroupeCalculator {
       );
     }
 
-    // 2. Courant de charge de la batterie par le groupe (COMPLÉTÉ)
-    //    On adapte le coefficient C selon la technologie :
-    //    - 0.5C pour le Lithium (LiFePO4)
-    //    - 0.2C pour le Plomb (AGM, Gel, OPzS, OPzV)
-    final isLithium = technoBatterie.contains('LiFePO4') ||
-        technoBatterie.contains('Lithium');
-    final coefficientC = isLithium ? 0.5 : 0.2;
+    // 2. Courant de charge de la batterie par le groupe,
+    //    selon la technologie (voir BatteryParams)
+    final coefficientC = BatteryParams.pour(technoBatterie).cChargeur;
 
     // CORRECTION : Forcer capaciteBatterieAh en double
     final courantCharge =

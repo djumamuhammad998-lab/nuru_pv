@@ -173,10 +173,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
   bool _batterieCompatibleBus() {
     if (batterieFinale == null) return false;
-    double vUnite = _safeDouble(batterieFinale, 'tension', 0.0);
-    if (vUnite == 0.0) return false;
-    final ratio = _tensionBus / vUnite;
-    return (ratio - ratio.roundToDouble()).abs() < 0.01;
+    return uniteCompatibleBus(
+        _safeDouble(batterieFinale, 'tension', 0.0), _tensionBus);
   }
 
   bool _siteValide() {
@@ -197,6 +195,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
         _batterieCompatibleBus() &&
         _tauxCouverture >= 100 &&
         resOnduleur!.surchargeOk &&
+        resOnduleur!.tensionOk &&
+        !resPv!.alerteTension &&
+        (batterieFinale?['technologie'] ?? '').toString().toLowerCase() ==
+            _techno.toLowerCase() &&
         resMppt!.tensionEntreeOk;
   }
 
@@ -282,10 +284,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       double tensionBus) {
     final batteries =
         catalogue.where((e) => e['categorie'] == 'Batteries').where((e) {
-      double vUnite = _safeDouble(e, 'tension', 0.0);
-      if (vUnite <= 0) return false;
-      final ratio = tensionBus / vUnite;
-      return (ratio - ratio.roundToDouble()).abs() < 0.01;
+      return uniteCompatibleBus(_safeDouble(e, 'tension', 0.0), tensionBus);
     }).toList();
 
     if (batteries.isEmpty) {
@@ -303,7 +302,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
       int branchesNecessaires = (capaciteCibleAh / capaciteUnitaire).ceil();
       if (branchesNecessaires < 1) branchesNecessaires = 1;
       double capaciteInstallee = branchesNecessaires * capaciteUnitaire;
-      double ecart = capaciteInstallee - capaciteCibleAh;
+      // Énergie installée en trop, avec une pénalité par unité
+      final int serie =
+          (tensionBus / tensionNominale(_safeDouble(b, 'tension', 12))).round();
+      double ecart = (capaciteInstallee - capaciteCibleAh) * tensionBus +
+          serie * branchesNecessaires * 100;
       if (ecart < meilleurEcart) {
         meilleurEcart = ecart;
         meilleure = b;
@@ -324,32 +327,29 @@ class _ResultatsPageState extends State<ResultatsPage> {
   }
 
   Map<String, dynamic> _trouverMeilleurRegulateur(
-      List<Map<String, dynamic>> catalogue, double courantCibleA) {
-    final regulateurs =
-        catalogue.where((e) => e['categorie'] == 'Régulateurs').toList();
+      List<Map<String, dynamic>> catalogue,
+      double courantCibleA,
+      double tensionPvMin) {
+    final regulateurs = catalogue.where((r) {
+      final bus = _safeDouble(r, 'tension', 0);
+      return r['categorie'] == 'Régulateurs' &&
+          _safeDouble(r, 'courant', 0) > 0 &&
+          _safeDouble(r, 'vMpptMax', 100) >= tensionPvMin &&
+          (bus == 0 || tensionNominale(bus) == _tensionBus);
+    }).toList();
     if (regulateurs.isEmpty) {
       throw Exception(
           "REGULATEUR_MANQUANT|${courantCibleA.toStringAsFixed(1)}");
     }
-
-    Map<String, dynamic>? meilleur;
-    double meilleurEcart = double.infinity;
-
-    for (var r in regulateurs) {
-      double courantMax = _safeDouble(r, 'courant', 0);
-      if (courantMax < courantCibleA) continue;
-      double ecart = courantMax - courantCibleA;
-      if (ecart < meilleurEcart) {
-        meilleurEcart = ecart;
-        meilleur = r;
-      }
-    }
-
-    if (meilleur == null) {
-      throw Exception(
-          "REGULATEUR_MANQUANT|${courantCibleA.toStringAsFixed(1)}");
-    }
-    return meilleur;
+    // Le moins d'appareils possible, puis le moins de courant inutilisé
+    int nombre(Map<String, dynamic> r) =>
+        (courantCibleA / _safeDouble(r, 'courant', 0)).ceil();
+    double total(Map<String, dynamic> r) =>
+        nombre(r) * _safeDouble(r, 'courant', 0);
+    regulateurs.sort((a, b) => nombre(a) != nombre(b)
+        ? nombre(a).compareTo(nombre(b))
+        : total(a).compareTo(total(b)));
+    return regulateurs.first;
   }
 
   Map<String, dynamic> _trouverMeilleurOnduleur(
@@ -358,9 +358,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       double tensionBus) {
     final onduleurs =
         catalogue.where((e) => e['categorie'] == 'Onduleurs').where((e) {
-      double vOnd = _safeDouble(e, 'tension', 0.0);
-      final ratio = tensionBus / vOnd;
-      return vOnd > 0 && (ratio - ratio.roundToDouble()).abs() < 0.01;
+      return tensionNominale(_safeDouble(e, 'tension', 0.0)) == tensionBus;
     }).toList();
 
     if (onduleurs.isEmpty) {
@@ -368,24 +366,12 @@ class _ResultatsPageState extends State<ResultatsPage> {
           "ONDULEUR_MANQUANT|${puissanceCibleW.toStringAsFixed(0)}");
     }
 
-    Map<String, dynamic>? meilleur;
-    double meilleurEcart = double.infinity;
-
-    for (var o in onduleurs) {
-      double puissanceMax = _safeDouble(o, 'puissance', 0);
-      if (puissanceMax < puissanceCibleW) continue;
-      double ecart = puissanceMax - puissanceCibleW;
-      if (ecart < meilleurEcart) {
-        meilleurEcart = ecart;
-        meilleur = o;
-      }
-    }
-
-    if (meilleur == null) {
-      throw Exception(
-          "ONDULEUR_MANQUANT|${puissanceCibleW.toStringAsFixed(0)}");
-    }
-    return meilleur;
+    // Le plus petit qui suffit seul, sinon le plus gros (mis en parallèle)
+    onduleurs.sort((x, y) => _safeDouble(x, 'puissance', 0)
+        .compareTo(_safeDouble(y, 'puissance', 0)));
+    return onduleurs.firstWhere(
+        (o) => _safeDouble(o, 'puissance', 0) >= puissanceCibleW,
+        orElse: () => onduleurs.last);
   }
 
   // ============================================================
@@ -669,7 +655,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
     }
 
     // 7. Technologie plomb
-    if (_techno != 'LiFePO4' && resBatterie!.branchesEnParallele > 4) {
+    if (BatteryParams.pour(_techno).estPlomb &&
+        resBatterie!.branchesEnParallele > 4) {
       _optimisations.add(Optimisation(
         titre: 'Trop de branches plomb en parallèle',
         description:
@@ -864,6 +851,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
       resEnergie = EnergyCalculator.calculate(charges,
           margeCroissance: _marge, facteurSimultaneite: _sim);
 
+      // En mode Auto, le bus suit toujours les charges actuelles
+      if (params['tensionBusAuto'] == true) {
+        _tensionBus = tensionBusConseillee(resEnergie!.totalInstalledPower);
+      }
+
       final List<dynamic> catalogue = _box.get('catalogue', defaultValue: []);
       if (catalogue.isEmpty) {
         throw Exception("Catalogue vide. Ajoutez des composants.");
@@ -893,7 +885,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
             : savedModule;
       }
 
-      final double capaciteCibleAh = resEnergie!.totalEnergy / _tensionBus;
+      final bp = BatteryParams.pour(_techno);
+      final double capaciteCibleAh = (resEnergie!.totalEnergy / 0.9) *
+          _autonomie /
+          (bp.dod * bp.rendement * bp.kT) /
+          _tensionBus;
       final double puissancePvEstimee =
           (puissanceCible / _safeDouble(moduleFinal, 'puissance', 100.0))
                   .ceil() *
@@ -907,7 +903,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
           savedBatterie['nom'] == 'Auto') {
         final toutesBatteries = catalogue
             .whereType<Map>()
-            .where((e) => e['categorie'] == 'Batteries')
+            .where((e) =>
+                e['categorie'] == 'Batteries' &&
+                (e['technologie'] ?? '').toString().toLowerCase() ==
+                    _techno.toLowerCase())
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
         batterieFinale = _trouverMeilleureBatterie(
@@ -927,19 +926,16 @@ class _ResultatsPageState extends State<ResultatsPage> {
             .where((e) => e['categorie'] == 'Régulateurs')
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
-        try {
-          regulateurFinal =
-              _trouverMeilleurRegulateur(tousRegulateurs, courantMpptEstime);
-        } catch (e) {
-          regulateurFinal = {
-            'nom':
-                'Régulateur Virtuel ${courantMpptEstime.toStringAsFixed(0)}A',
-            'courant': courantMpptEstime.ceilToDouble(),
-            'vMpptMax': 150.0,
-            'vMpptMin': 15.0,
-            'stringsMax': 10,
-          };
-        }
+        // Tension PV minimale : assez de modules en série pour charger le bus
+        final double vmpChaud = _safeDouble(moduleFinal, 'vmp', 18.5) *
+            (1 - _safeDouble(moduleFinal, 'coefTempVmp', -0.37).abs() * 0.4);
+        final double vocFroid = _safeDouble(moduleFinal, 'voc', 22.5) *
+            (1 +
+                _safeDouble(moduleFinal, 'coefTempVoc', -0.28).abs() /
+                    100 *
+                    (25 - _site!.tempMin));
+        regulateurFinal = _trouverMeilleurRegulateur(tousRegulateurs,
+            courantMpptEstime, (_tensionBus / vmpChaud).ceil() * vocFroid);
       } else {
         regulateurFinal = savedRegulateur['details'] != null
             ? Map<String, dynamic>.from(savedRegulateur['details'])
@@ -955,8 +951,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
             .where((e) => e['categorie'] == 'Onduleurs')
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
-        onduleurFinal = _trouverMeilleurOnduleur(
-            tousOnduleurs, resEnergie!.powerForInverter, _tensionBus);
+        onduleurFinal = _trouverMeilleurOnduleur(tousOnduleurs,
+            resEnergie!.powerForInverter / 0.8 * 1.25, _tensionBus);
       } else {
         onduleurFinal = savedOnduleur['details'] != null
             ? Map<String, dynamic>.from(savedOnduleur['details'])
@@ -1029,7 +1025,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
             _safeDouble(onduleurFinal, 'puissance', 3000.0),
         surchargeMaxOnduleur: _surchargeMaxOnduleurReel,
         tensionBus: _tensionBus,
-        tensionOnduleur: _safeDouble(onduleurFinal, 'tension', _tensionBus),
+        tensionOnduleur:
+            tensionNominale(_safeDouble(onduleurFinal, 'tension', _tensionBus)),
         rendementOnduleur: _rendementOnduleurReel,
         courantChargeurMax: _safeDouble(onduleurFinal, 'courantChargeur', 20.0),
         tensionMiniBanc: _safeDouble(onduleurFinal, 'tensionMiniRatio', 0.875),
@@ -1039,10 +1036,9 @@ class _ResultatsPageState extends State<ResultatsPage> {
           moduleFinal, 'imp', _safeDouble(moduleFinal, 'isc', 6.1) * 0.9);
       final double tensionStringVmp =
           resPv!.tensionVmpChaud * resPv!.modulesEnSerie;
-      final double puissanceDcOnduleur =
-          resOnduleur!.puissanceOnduleurRequise / _rendementOnduleurReel;
-      final double courantDcBatterie =
-          _tensionBus > 0 ? puissanceDcOnduleur / _tensionBus : 0.0;
+      // Câble et fusible batterie : onduleur à pleine puissance,
+      // batterie presque vide (et non les seules charges saisies)
+      final double courantDcBatterie = resOnduleur!.courantDcMaxParOnduleur;
 
       cablePv = CableProtectionCalculator.calculerCable(
         longueurMetres: _longueurPv,
@@ -1521,11 +1517,11 @@ class _ResultatsPageState extends State<ResultatsPage> {
                       resBatterie!.regimeDechargeMaxAdmis),
               _buildDataRow(
                   'Plomb : strings en parallèle ≤ 4',
-                  (_techno == 'LiFePO4' ||
+                  (!BatteryParams.pour(_techno).estPlomb ||
                           resBatterie!.branchesEnParallele <= 4)
                       ? 'OK'
                       : 'ALERTE',
-                  isOk: (_techno == 'LiFePO4' ||
+                  isOk: (!BatteryParams.pour(_techno).estPlomb ||
                       resBatterie!.branchesEnParallele <= 4)),
               _buildDataRow(
                   'Onduleur : puissance continue et pointe de démarrage',

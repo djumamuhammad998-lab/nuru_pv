@@ -2,7 +2,7 @@ name: nuru_pv
 description: "Logiciel de dimensionnement de centrales solaires PV hors-reseau et hybride."
 publish_to: 'none'
 
-version: 1.0.7+15
+version: 1.0.8+16
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -34,6 +34,7 @@ dependencies:
   device_info_plus: ^13.3.0
   google_generative_ai: ^0.4.7
   package_info_plus: ^10.2.2  # Pour lire la version actuelle
+  android_id: ^1.0.0
 
   # ota_update: ^7.1.0  <-- Désactivé pour l'instant, nous allons le remplacer
 

@@ -1,9 +1,10 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart'; // Pour kIsWeb
+import 'package:flutter/foundation.dart'; // Pour kIsWeb et debugPrint
 import 'package:licensify/licensify.dart';
 import 'package:unique_device_identifier/unique_device_identifier.dart'; // Windows
-import 'package:device_info_plus/device_info_plus.dart'; // Android
+import 'package:device_info_plus/device_info_plus.dart'; // Android (ancien ID)
+import 'package:android_id/android_id.dart'; // Android (nouvel ID stable)
 import 'package:path_provider/path_provider.dart';
 
 class LicenseService {
@@ -17,20 +18,37 @@ RLixqNUOWfmfVF0XExGhV6jVh0c9zPqU+qjPtRJz8lwmeqyawFZ+lTeCHQ==
   /// Dernière raison de refus (affichée à l'utilisateur)
   static String derniereRaison = '';
 
-  /// Identifiant de la machine selon la plateforme
+  /// Identifiant de la machine selon la plateforme.
+  /// C'est cet ID que l'utilisateur envoie au support et que le
+  /// générateur de licences doit mettre dans "deviceHash".
   static Future<String> getDeviceId() async {
-    if (kIsWeb) return 'web-id';
+    try {
+      if (kIsWeb) return 'web-id';
 
-    if (Platform.isWindows) {
-      final id = await UniqueDeviceIdentifier.getUniqueIdentifier();
-      return id ?? 'ID inconnu Windows';
-    } else if (Platform.isAndroid) {
-      final deviceInfo = DeviceInfoPlugin();
-      final androidInfo = await deviceInfo.androidInfo;
-      return androidInfo.id;
+      if (Platform.isWindows) {
+        final id = await UniqueDeviceIdentifier.getUniqueIdentifier();
+        return id ?? 'ID inconnu Windows';
+      } else if (Platform.isAndroid) {
+        final id = await const AndroidId().getId();
+        return id ?? 'ID inconnu Android';
+      }
+      return 'ID inconnu';
+    } catch (e) {
+      debugPrint('Erreur lecture ID machine : $e');
+      return 'ID inconnu';
     }
+  }
 
-    return 'ID inconnu';
+  /// Ancien ID Android (utilisé avant la v1.0.8). Sert uniquement à
+  /// garder valides les licences déjà émises. À retirer plus tard.
+  static Future<String?> _ancienIdAndroid() async {
+    try {
+      if (kIsWeb || !Platform.isAndroid) return null;
+      final info = await DeviceInfoPlugin().androidInfo;
+      return info.id;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<bool> verifierLicence() async {
@@ -68,9 +86,13 @@ RLixqNUOWfmfVF0XExGhV6jVh0c9zPqU+qjPtRJz8lwmeqyawFZ+lTeCHQ==
       }
 
       final deviceId = await getDeviceId();
-      final licenseDeviceId = license.metadata?['deviceHash'];
+      final ancienId = await _ancienIdAndroid();
+      final licenseDeviceId = license.metadata?['deviceHash']?.toString();
 
-      if (deviceId != licenseDeviceId) {
+      final idValide = licenseDeviceId != null &&
+          (licenseDeviceId == deviceId || licenseDeviceId == ancienId);
+
+      if (!idValide) {
         derniereRaison =
             'ID machine différent (licence : $licenseDeviceId, cet appareil : $deviceId)';
         return false;
@@ -94,6 +116,7 @@ RLixqNUOWfmfVF0XExGhV6jVh0c9zPqU+qjPtRJz8lwmeqyawFZ+lTeCHQ==
   /// Enregistre le contenu d'un fichier .lic (lu avec readAsBytes)
   static Future<void> sauvegarderLicenceBytes(Uint8List bytes) async {
     final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
     final destination = File('${dir.path}/license.lic');
     await destination.writeAsBytes(bytes, flush: true);
   }

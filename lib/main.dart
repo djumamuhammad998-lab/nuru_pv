@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:desktop_updater/desktop_updater.dart';
 import 'package:http/http.dart' as http; // ✅ Pour lire le fichier version.json
 import 'package:package_info_plus/package_info_plus.dart'; // ✅ Pour lire la version (Android + Windows)
+import 'dart:async'; // pour runZonedGuarded
 // ✅ Pour installer l'APK
 import 'json_file_update_recovery_store.dart';
 
@@ -36,178 +37,259 @@ DesktopUpdaterController? updaterController;
 // ============================================================
 // POINT D'ENTRÉE DE L'APPLICATION
 // ============================================================
+// ============================================================
+// POINT D'ENTRÉE DE L'APPLICATION
+// ============================================================
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // runZonedGuarded : toute erreur non gérée est attrapée au lieu de
+  // faire planter ou figer l'application.
+  runZonedGuarded<Future<void>>(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  // ✅ Correction pour l'erreur "Connection closed" de l'API Gemini
-  HttpOverrides.global = MyHttpOverrides();
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+      debugPrint('Erreur Flutter : ${details.exceptionAsString()}');
+    };
 
-  // Initialisation de Hive
+    // ✅ Correction pour l'erreur "Connection closed" de l'API Gemini
+    HttpOverrides.global = MyHttpOverrides();
+
+    // ✅ Base de données locale (Hive) + données par défaut
+    try {
+      await _initialiserBaseDeDonnees();
+    } catch (e, st) {
+      debugPrint('Erreur initialisation base de données : $e\n$st');
+      runApp(ErreurDemarrageApp(message: e.toString()));
+      return;
+    }
+
+    // ✅ Contrôleur de mise à jour Windows (une panne ici ne doit jamais
+    // empêcher l'application de démarrer)
+    if (Platform.isWindows) {
+      try {
+        await _creerControleurMiseAJourWindows();
+      } catch (e) {
+        debugPrint('Erreur contrôleur de mise à jour : $e');
+        updaterController = null;
+      }
+    }
+
+    // ✅ UN SEUL MaterialApp (un seul Navigator) pour toute l'application.
+    runApp(MaterialApp(
+      navigatorKey: navigatorKey,
+      title: 'NURU PV',
+      debugShowCheckedModeBanner: false,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        scrollbars: true,
+        overscroll: false,
+      ),
+      theme: ThemeData(
+        brightness: Brightness.light,
+        primaryColor: const Color(0xFF00C853),
+        scaffoldBackgroundColor: const Color(0xFFF5F6F8),
+        useMaterial3: true,
+        scrollbarTheme: const ScrollbarThemeData(
+          thumbVisibility: WidgetStatePropertyAll(true),
+          trackVisibility: WidgetStatePropertyAll(true),
+          thickness: WidgetStatePropertyAll(8.0),
+          radius: Radius.circular(4),
+        ),
+      ),
+      home: const SplashPage(),
+    ));
+
+    // Les mises à jour (Windows et Android) sont lancées dans
+    // MainLayout.initState, c'est-à-dire seulement APRÈS la licence.
+  }, (error, stack) {
+    debugPrint('Erreur non gérée : $error\n$stack');
+  });
+}
+
+// ============================================================
+// INITIALISATION DE HIVE ET DES DONNÉES PAR DÉFAUT
+// ============================================================
+Future<void> _initialiserBaseDeDonnees() async {
   await Hive.initFlutter();
   final box = await Hive.openBox('nuru_db_v2');
 
-  // ✅ 1. INITIALISATION DE LA BIBLIOTHÈQUE (CHARGES)
-  if (!box.containsKey('bibliotheque')) {
-    await box.put('bibliotheque', [
-      {
-        'nom': 'Ampoule LED 9 W',
-        'puissance': 9,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Éclairage'
-      },
-      {
-        'nom': 'Tube LED 18 W',
-        'puissance': 18,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Éclairage'
-      },
-      {
-        'nom': 'Téléviseur LED 32 po (55 W)',
-        'puissance': 55,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Audiovisuel'
-      },
-      {
-        'nom': 'Téléviseur LED 55 po (100 W)',
-        'puissance': 100,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Audiovisuel'
-      },
-      {
-        'nom': 'Décodeur / récepteur TV',
-        'puissance': 15,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Audiovisuel'
-      },
-      {
-        'nom': 'Box internet / routeur',
-        'puissance': 10,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Communication'
-      },
-      {
-        'nom': 'Charge téléphone',
-        'puissance': 10,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Communication'
-      },
-      {
-        'nom': 'Ordinateur portable',
-        'puissance': 60,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Bureautique'
-      },
-      {
-        'nom': 'Ordinateur fixe',
-        'puissance': 200,
-        'demarrage': 1.0,
-        'cycle': 1.0,
-        'categorie': 'Bureautique'
-      },
-      {
-        'nom': 'Imprimante',
-        'puissance': 50,
-        'demarrage': 1.5,
-        'cycle': 1.0,
-        'categorie': 'Bureautique'
-      },
-      {
-        'nom': 'Ventilateur',
-        'puissance': 50,
-        'demarrage': 1.5,
-        'cycle': 1.0,
-        'categorie': 'Confort'
-      },
-      {
-        'nom': 'Réfrigérateur 150–250 L',
-        'puissance': 100,
-        'demarrage': 5.0,
-        'cycle': 0.40,
-        'categorie': 'Froid'
-      },
-      {
-        'nom': 'Congélateur coffre 200–300 L',
-        'puissance': 150,
-        'demarrage': 5.0,
-        'cycle': 0.35,
-        'categorie': 'Froid'
-      },
-      {
-        'nom': 'Frigo vaccins solaire',
-        'puissance': 75,
-        'demarrage': 3.5,
-        'cycle': 0.50,
-        'categorie': 'Froid'
-      },
-      {
-        'nom': 'Climatiseur split 1 CV (non-inverter)',
-        'puissance': 900,
-        'demarrage': 5.0,
-        'cycle': 0.60,
-        'categorie': 'Confort'
-      },
-      {
-        'nom': 'Climatiseur split 1 CV (inverter)',
-        'puissance': 700,
-        'demarrage': 1.75,
-        'cycle': 0.60,
-        'categorie': 'Confort'
-      },
-    ]);
+  // 1. Bibliothèque de charges
+  try {
+    if (!box.containsKey('bibliotheque')) {
+      await box.put('bibliotheque', _bibliothequeParDefaut);
+    }
+  } catch (e) {
+    debugPrint('Erreur bibliothèque par défaut : $e');
   }
 
-  // ✅ 2. INITIALISATION DU CATALOGUE PAR DÉFAUT
-  final catalogueExistant = box.get('catalogue', defaultValue: []);
-  if (catalogueExistant is List && catalogueExistant.isEmpty) {
-    await box.put('catalogue', CatalogueDefaut.composants);
-    debugPrint(
-        "✅ Catalogue par défaut injecté : ${CatalogueDefaut.composants.length} composants.");
+  // 2. Catalogue par défaut
+  try {
+    final catalogueExistant = box.get('catalogue', defaultValue: []);
+    if (catalogueExistant is List && catalogueExistant.isEmpty) {
+      await box.put('catalogue', CatalogueDefaut.composants);
+      debugPrint(
+          '✅ Catalogue par défaut injecté : ${CatalogueDefaut.composants.length} composants.');
+    }
+  } catch (e) {
+    debugPrint('Erreur catalogue par défaut : $e');
   }
+}
 
-  // ✅ 3. CRÉATION DU CONTRÔLEUR DE MISE À JOUR (Windows) AVANT runApp
-  if (Platform.isWindows) {
-    await _creerControleurMiseAJourWindows();
-  }
+const _bibliothequeParDefaut = [
+  {
+    'nom': 'Ampoule LED 9 W',
+    'puissance': 9,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Éclairage'
+  },
+  {
+    'nom': 'Tube LED 18 W',
+    'puissance': 18,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Éclairage'
+  },
+  {
+    'nom': 'Téléviseur LED 32 po (55 W)',
+    'puissance': 55,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Audiovisuel'
+  },
+  {
+    'nom': 'Téléviseur LED 55 po (100 W)',
+    'puissance': 100,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Audiovisuel'
+  },
+  {
+    'nom': 'Décodeur / récepteur TV',
+    'puissance': 15,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Audiovisuel'
+  },
+  {
+    'nom': 'Box internet / routeur',
+    'puissance': 10,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Communication'
+  },
+  {
+    'nom': 'Charge téléphone',
+    'puissance': 10,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Communication'
+  },
+  {
+    'nom': 'Ordinateur portable',
+    'puissance': 60,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Bureautique'
+  },
+  {
+    'nom': 'Ordinateur fixe',
+    'puissance': 200,
+    'demarrage': 1.0,
+    'cycle': 1.0,
+    'categorie': 'Bureautique'
+  },
+  {
+    'nom': 'Imprimante',
+    'puissance': 50,
+    'demarrage': 1.5,
+    'cycle': 1.0,
+    'categorie': 'Bureautique'
+  },
+  {
+    'nom': 'Ventilateur',
+    'puissance': 50,
+    'demarrage': 1.5,
+    'cycle': 1.0,
+    'categorie': 'Confort'
+  },
+  {
+    'nom': 'Réfrigérateur 150–250 L',
+    'puissance': 100,
+    'demarrage': 5.0,
+    'cycle': 0.40,
+    'categorie': 'Froid'
+  },
+  {
+    'nom': 'Congélateur coffre 200–300 L',
+    'puissance': 150,
+    'demarrage': 5.0,
+    'cycle': 0.35,
+    'categorie': 'Froid'
+  },
+  {
+    'nom': 'Frigo vaccins solaire',
+    'puissance': 75,
+    'demarrage': 3.5,
+    'cycle': 0.50,
+    'categorie': 'Froid'
+  },
+  {
+    'nom': 'Climatiseur split 1 CV (non-inverter)',
+    'puissance': 900,
+    'demarrage': 5.0,
+    'cycle': 0.60,
+    'categorie': 'Confort'
+  },
+  {
+    'nom': 'Climatiseur split 1 CV (inverter)',
+    'puissance': 700,
+    'demarrage': 1.75,
+    'cycle': 0.60,
+    'categorie': 'Confort'
+  },
+];
 
-  // ============================================================
-  // ✅ LANCEMENT DE L'APPLICATION
-  // Un SEUL MaterialApp (un seul Navigator) pour toute l'application.
-  // Le thème est défini ici et s'applique à toutes les pages
-  // (splash, licence, application principale).
-  // ============================================================
-  runApp(MaterialApp(
-    navigatorKey: navigatorKey,
-    title: 'NURU PV',
-    debugShowCheckedModeBanner: false,
-    scrollBehavior: const MaterialScrollBehavior().copyWith(
-      scrollbars: true,
-      overscroll: false,
-    ),
-    theme: ThemeData(
-      brightness: Brightness.light,
-      primaryColor: const Color(0xFF00C853),
-      scaffoldBackgroundColor: const Color(0xFFF5F6F8),
-      useMaterial3: true,
-      scrollbarTheme: const ScrollbarThemeData(
-        thumbVisibility: WidgetStatePropertyAll(true),
-        trackVisibility: WidgetStatePropertyAll(true),
-        thickness: WidgetStatePropertyAll(8.0),
-        radius: Radius.circular(4),
+// ============================================================
+// ÉCRAN AFFICHÉ SI LA BASE DE DONNÉES NE S'OUVRE PAS
+// (au lieu d'une fenêtre blanche ou d'un plantage)
+// ============================================================
+class ErreurDemarrageApp extends StatelessWidget {
+  final String message;
+  const ErreurDemarrageApp({super.key, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 56, color: Colors.red),
+                const SizedBox(height: 16),
+                const Text(
+                  'NURU PV ne peut pas démarrer',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Fermez puis relancez l\'application. Si le problème continue, envoyez ce message au support :',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                SelectableText(message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red, fontSize: 13)),
+              ],
+            ),
+          ),
+        ),
       ),
-    ),
-    home: const SplashPage(),
-  ));
-
-  // ✅ Les mises à jour (Windows et Android) sont lancées dans
-  // MainLayout.initState, c'est-à-dire seulement APRÈS la licence.
+    );
+  }
 }
 
 // ============================================================

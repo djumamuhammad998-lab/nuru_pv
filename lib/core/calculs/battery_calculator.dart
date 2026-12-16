@@ -1,5 +1,72 @@
 // lib/core/calculs/battery_calculator.dart
 
+/// Paramètres de chaque technologie : source UNIQUE pour toute l'application.
+/// Valeurs indicatives, à vérifier avec la fiche technique de la batterie
+/// (surtout Plomb ouvert et Sodium-Ion).
+class BatteryParams {
+  final String famille;
+  final double dod, rendement, kT;
+  final double cRateCharge, cRateDecharge, vChargeMax;
+  final double coutKwh, dureeVie;
+  final double cChargeur, cChargeurMax; // courant de chargeur conseillé / max
+
+  const BatteryParams(
+      this.famille,
+      this.dod,
+      this.rendement,
+      this.kT,
+      this.cRateCharge,
+      this.cRateDecharge,
+      this.vChargeMax,
+      this.coutKwh,
+      this.dureeVie,
+      this.cChargeur,
+      this.cChargeurMax);
+
+  bool get estPlomb => famille == 'Plomb';
+
+  /// Autonomie conseillée plus courte (1–2 j au lieu de 2–3 j).
+  bool get autonomieCourte => famille == 'Lithium' || famille == 'Sodium-Ion';
+
+  static const Map<String, BatteryParams> table = {
+    'LiFePO4': BatteryParams('Lithium', 0.80, 0.95, 1.00, 0.50, 1.00, 14.6, 0.12, 12.0, 0.50, 1.00),
+    'NMC': BatteryParams('Lithium', 0.80, 0.95, 1.00, 0.50, 1.00, 16.8, 0.15, 8.0, 0.50, 1.00),
+    'NCA': BatteryParams('Lithium', 0.80, 0.95, 1.00, 0.50, 1.00, 16.8, 0.15, 8.0, 0.50, 1.00),
+    'LTO': BatteryParams('Lithium', 0.90, 0.98, 1.00, 1.00, 2.00, 11.6, 0.25, 20.0, 0.50, 1.00),
+    'NiCd': BatteryParams('Nickel-Cadmium', 0.80, 0.80, 0.90, 0.20, 0.20, 14.5, 0.20, 15.0, 0.20, 0.30),
+    'AGM': BatteryParams('Plomb', 0.50, 0.85, 0.95, 0.20, 0.20, 14.4, 0.20, 4.0, 0.20, 0.30),
+    'Gel': BatteryParams('Plomb', 0.50, 0.85, 0.95, 0.20, 0.20, 14.4, 0.20, 4.0, 0.20, 0.30),
+    'OPzS': BatteryParams('Plomb', 0.50, 0.85, 0.95, 0.20, 0.20, 15.0, 0.20, 10.0, 0.20, 0.30),
+    'OPzV': BatteryParams('Plomb', 0.50, 0.85, 0.95, 0.20, 0.20, 15.0, 0.20, 10.0, 0.20, 0.30),
+    'Plomb ouvert': BatteryParams('Plomb', 0.50, 0.80, 0.95, 0.20, 0.20, 14.8, 0.25, 4.0, 0.15, 0.20),
+    'Sodium-Ion': BatteryParams('Sodium-Ion', 0.80, 0.92, 1.00, 0.50, 1.00, 15.8, 0.15, 8.0, 0.30, 0.50),
+  };
+
+  static BatteryParams pour(String technologie) {
+    const alias = {'AGM / Gel': 'AGM', 'OPzS / OPzV': 'OPzS'};
+    return table[alias[technologie] ?? technologie] ?? table['LiFePO4']!;
+  }
+}
+
+/// Tension de bus conseillée selon la puissance installée (W).
+double tensionBusConseillee(double puissanceW) =>
+    puissanceW < 1000 ? 12.0 : (puissanceW < 3000 ? 24.0 : 48.0);
+
+/// Ramène 12,8 / 25,6 / 51,2 V (LiFePO4) à 12 / 24 / 48 V.
+double tensionNominale(double v) {
+  final blocs = v / 12.8;
+  return blocs >= 0.99 && (blocs - blocs.roundToDouble()).abs() < 0.01
+      ? blocs.roundToDouble() * 12.0
+      : v;
+}
+
+/// Vrai si des unités de [vUnite] volts peuvent former le bus en série.
+bool uniteCompatibleBus(double vUnite, double bus) {
+  if (vUnite <= 0) return false;
+  final n = bus / tensionNominale(vUnite);
+  return n >= 0.99 && (n - n.roundToDouble()).abs() < 0.01;
+}
+
 class BatteryResult {
   final double capaciteNecessaireWh;
   final double capaciteNecessaireAh;
@@ -73,106 +140,12 @@ class BatteryCalculator {
     required String technologie,
   }) {
     // ==================== PARAMÈTRES PAR TECHNOLOGIE ====================
-    double dod, rendement, kT;
-    double ratioCI, cRateCharge, cRateDecharge, vChargeMax;
-    double coutKwh, dureeVie;
-
-    switch (technologie) {
-      case 'LiFePO4':
-        dod = 0.80;
-        rendement = 0.95;
-        kT = 1.00;
-        ratioCI = 2.0;
-        cRateCharge = 0.50;
-        cRateDecharge = 1.00;
-        vChargeMax = 14.6;
-        coutKwh = 0.12;
-        dureeVie = 12.0;
-        break;
-
-      // ✅ NOUVELLES TECHNOLOGIES
-      case 'NMC':
-        dod = 0.80;
-        rendement = 0.95;
-        kT = 1.00;
-        ratioCI = 2.0;
-        cRateCharge = 0.50;
-        cRateDecharge = 1.00;
-        vChargeMax = 16.8; // 4.2V par cellule * 4 (pour un équivalent 12V)
-        coutKwh = 0.15;
-        dureeVie = 8.0;
-        break;
-      case 'NCA':
-        dod = 0.80;
-        rendement = 0.95;
-        kT = 1.00;
-        ratioCI = 2.0;
-        cRateCharge = 0.50;
-        cRateDecharge = 1.00;
-        vChargeMax = 16.8; // 4.2V par cellule * 4
-        coutKwh = 0.15;
-        dureeVie = 8.0;
-        break;
-      case 'LTO':
-        dod = 0.90;
-        rendement = 0.98;
-        kT = 1.00;
-        ratioCI = 1.0;
-        cRateCharge = 1.00;
-        cRateDecharge = 2.00;
-        vChargeMax = 11.6; // 2.9V par cellule * 4
-        coutKwh = 0.25;
-        dureeVie = 20.0;
-        break;
-      case 'NiCd':
-        dod = 0.80;
-        rendement = 0.80;
-        kT = 0.90;
-        ratioCI = 5.0;
-        cRateCharge = 0.20;
-        cRateDecharge = 0.20;
-        vChargeMax = 14.5;
-        coutKwh = 0.20;
-        dureeVie = 15.0;
-        break;
-
-      case 'AGM':
-      case 'Gel':
-      case 'AGM / Gel':
-        dod = 0.50;
-        rendement = 0.85;
-        kT = 0.95;
-        ratioCI = 5.0;
-        cRateCharge = 0.20;
-        cRateDecharge = 0.20;
-        vChargeMax = 14.4;
-        coutKwh = 0.20;
-        dureeVie = 4.0;
-        break;
-      case 'OPzS':
-      case 'OPzV':
-      case 'OPzS / OPzV':
-        dod = 0.50;
-        rendement = 0.85;
-        kT = 0.95;
-        ratioCI = 5.0;
-        cRateCharge = 0.20;
-        cRateDecharge = 0.20;
-        vChargeMax = 15.0;
-        coutKwh = 0.20;
-        dureeVie = 10.0;
-        break;
-      default:
-        dod = 0.80;
-        rendement = 0.95;
-        kT = 1.00;
-        ratioCI = 2.0;
-        cRateCharge = 0.50;
-        cRateDecharge = 1.00;
-        vChargeMax = 14.6;
-        coutKwh = 0.12;
-        dureeVie = 12.0;
-    }
+    final p = BatteryParams.pour(technologie);
+    final double dod = p.dod, rendement = p.rendement, kT = p.kT;
+    final double cRateCharge = p.cRateCharge, cRateDecharge = p.cRateDecharge;
+    final double ratioCI = 1 / cRateCharge;
+    final double vChargeMax = p.vChargeMax;
+    final double coutKwh = p.coutKwh, dureeVie = p.dureeVie;
 
     double eDC = energieJournaliereWh / rendementOnduleur;
     double capaciteWh = (eDC * autonomieJours) / (dod * rendement * kT);
