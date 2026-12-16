@@ -405,12 +405,124 @@ class NuruPvApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // ✅ Sur Windows, UpdateDialogListener écoute le contrôleur et affiche
     // la fenêtre "Mise à jour disponible" quand une nouvelle version existe.
+    // ✅ MiseAJourObligatoireGate bloque l'application si la version
+    // installée est inférieure au "minBuild" de min_version.json.
     return Stack(
       children: [
-        const MainLayout(),
+        const MiseAJourObligatoireGate(child: MainLayout()),
         if (updaterController != null)
           UpdateDialogListener(controller: updaterController!),
       ],
+    );
+  }
+}
+
+// ============================================================
+// ✅ VERROU : bloque l'application si la version est trop ancienne
+// Lit min_version.json sur GitHub Pages :
+// { "minBuild": 16, "message": "...", "apkUrl": "..." }
+// ============================================================
+class MiseAJourObligatoireGate extends StatefulWidget {
+  final Widget child;
+  const MiseAJourObligatoireGate({super.key, required this.child});
+
+  @override
+  State<MiseAJourObligatoireGate> createState() =>
+      _MiseAJourObligatoireGateState();
+}
+
+class _MiseAJourObligatoireGateState extends State<MiseAJourObligatoireGate> {
+  static const String _urlMin =
+      'https://djumamuhammad998-lab.github.io/nuru_pv/updates/min_version.json';
+
+  bool _bloque = false;
+  String _message = '';
+  String _apkUrl = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _verifier();
+  }
+
+  Future<void> _verifier() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final actuel = int.tryParse(info.buildNumber) ?? 0;
+
+      // Paramètre aléatoire : évite le cache de GitHub Pages
+      final r = await http
+          .get(Uri.parse('$_urlMin?t=${DateTime.now().millisecondsSinceEpoch}'))
+          .timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return;
+
+      final data = jsonDecode(utf8.decode(r.bodyBytes));
+      final minBuild = (data['minBuild'] as num?)?.toInt() ?? 0;
+
+      if (actuel < minBuild && mounted) {
+        setState(() {
+          _bloque = true;
+          _message = (data['message'] as String?) ??
+              'Une mise à jour obligatoire est disponible.';
+          _apkUrl = (data['apkUrl'] as String?) ?? '';
+        });
+        // Windows : ouvre directement la fenêtre de mise à jour
+        if (Platform.isWindows) {
+          Future.sync(() => updaterController?.checkVersion())
+              .catchError((e) => debugPrint('Erreur MAJ Windows : $e'));
+        }
+      }
+    } catch (e) {
+      // Hors ligne ou erreur : on laisse passer, on ne bloque pas l'utilisateur
+      debugPrint('Vérification version minimale impossible : $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_bloque) return widget.child;
+
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.system_update,
+                      size: 64, color: Color(0xFF00C853)),
+                  const SizedBox(height: 20),
+                  const Text('Mise à jour obligatoire',
+                      style:
+                          TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Text(_message, textAlign: TextAlign.center),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.download),
+                    label: Text(Platform.isAndroid
+                        ? 'Télécharger la mise à jour'
+                        : 'Rechercher la mise à jour'),
+                    onPressed: () async {
+                      if (Platform.isAndroid && _apkUrl.isNotEmpty) {
+                        await launchUrl(Uri.parse(_apkUrl),
+                            mode: LaunchMode.externalApplication);
+                      } else {
+                        await Future.sync(
+                            () => updaterController?.checkVersion());
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -33,11 +33,19 @@
       "channel": "stable",
       "mandatory": false,
       "release": "https://djumamuhammad998-lab.github.io/nuru_pv/updates/releases/stable/1.0.8/build-16/windows/release.json"
+    },
+    {
+      "version": "1.0.9",
+      "buildNumber": 17,
+      "platform": "windows",
+      "channel": "stable",
+      "mandatory": false,
+      "release": "https://djumamuhammad998-lab.github.io/nuru_pv/updates/releases/stable/1.0.9/build-17/windows/release.json"
     }
   ],
   "signature": {
     "algorithm": "ed25519",
     "publicKeyId": "release-ee8a837c25a662a3f0dcf258",
-    "value": "Knx1yA6jXis95BpGcNx+gqVF64mM87s96N818llMDjemmvF5dccB5mVM7NSinFzJhDjZPzfLuCXsz/S+wmPyBg=="
+    "value": "Z3DaAdYPOcDDkWO9A0JglWl1epVqGQnejjZAGTQIGTZFM5ktf2iBzlKDDsPepAqVAPjRrSC8f2H+VXnZhRKXAg=="
   }
 }
