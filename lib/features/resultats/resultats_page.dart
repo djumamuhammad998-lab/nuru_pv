@@ -1868,7 +1868,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
             // ==================== 9. IMPLANTATION ====================
             _buildInfoCard('9. IMPLANTATION ET SURFACE', Icons.home_work, [
               _buildDataRow('Surface des modules',
-                  '${(resPv!.nombreModules * 1.95).toStringAsFixed(1)} m²'),
+                  '${(resPv!.nombreModules * _safeDouble(moduleFinal, 'surface', 1.95)).toStringAsFixed(1)} m²'),
               _buildDataRow('Surface de toiture à prévoir (× 1,2)',
                   '${_surfaceTotale.toStringAsFixed(1)} m²'),
               _buildDataRow(
@@ -2294,6 +2294,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   mpptCourantParMppt: resMppt?.courantParMppt ?? 0,
                   mpptStringsMaxParMppt: resMppt?.stringsMaxParMppt ?? 0,
                   mpptCourantTotal: resMppt?.courantMpptRecommande ?? 0,
+                  statutGlobalOk: _statutGlobalOk(),
                 );
                 await PdfService.genererRapport(rapport);
               } catch (e) {

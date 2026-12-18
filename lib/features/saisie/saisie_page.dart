@@ -2250,6 +2250,8 @@ class _SaisiePageState extends State<SaisiePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _buildTextField('Nom du projet', _nomProjetController),
+        const SizedBox(height: 16),
         _buildDropdown('Type de système', _typesSysteme, _selectedTypeSysteme,
             (val) {
           setState(() {

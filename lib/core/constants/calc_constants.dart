@@ -24,7 +24,7 @@ class CalcConstants {
   // Constructeur par défaut (si Hive est vide ou non initialisé)
   factory CalcConstants.defaut() {
     return CalcConstants(
-      margeOnduleur: 1.25,
+      margeOnduleur: 1.2,
       margeFusible: 1.25,
       chuteMaxDc: 1.5,
       chuteMaxAc: 2.0,
@@ -53,7 +53,7 @@ class CalcConstants {
 
     return CalcConstants(
       // ⚠️ Ces noms doivent être EXACTEMENT les mêmes que dans votre ConstantesPage
-      margeOnduleur: getVal('Marge sur puissance onduleur', 1.25),
+      margeOnduleur: getVal('Marge sur puissance onduleur', 1.2),
       margeFusible: getVal('Marge fusible / disjoncteur', 1.25),
       chuteMaxDc: getVal('Chute de tension max string PV', 1.5),
       chuteMaxAc: getVal('Chute de tension max AC', 2.0),

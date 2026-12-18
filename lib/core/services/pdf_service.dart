@@ -142,6 +142,9 @@ class RapportData {
   final double budgetTotal;
   final double budgetParWc;
 
+  // Statut global des contrôles (facultatif : ligne omise si null)
+  final bool? statutGlobalOk;
+
   RapportData({
     required this.nomProjet,
     required this.ville,
@@ -252,25 +255,80 @@ class RapportData {
     required this.budgetInstallation,
     required this.budgetTotal,
     required this.budgetParWc,
+    this.statutGlobalOk,
   });
 }
 
 class PdfService {
+  // ============================================================
+  // ENCODAGE : la police Helvetica du PDF ne gère que le Latin-1.
+  // Les tirets typographiques (– —), guillemets courbes, ≥, etc.
+  // s'affichaient en carrés. Tout texte passe par _propre().
+  // ============================================================
+  static const Map<String, String> _remplacements = {
+    '\u2013': '-', // – tiret moyen (ex : "100 Wc – 12 V")
+    '\u2014': '-', // — tiret long
+    '\u2011': '-', // tiret insécable
+    '\u2212': '-', // signe moins typographique
+    '\u2018': "'",
+    '\u2019': "'",
+    '\u201A': ',',
+    '\u201C': '"',
+    '\u201D': '"',
+    '\u201E': '"',
+    '\u2026': '...',
+    '\u2022': '-',
+    '\u2192': '->',
+    '\u2265': '>=',
+    '\u2264': '<=',
+    '\u2248': '~',
+    '\u20AC': 'EUR',
+    '\u0153': 'oe',
+    '\u0152': 'OE',
+    '\u202F': ' ', // espace fine insécable
+    '\u2009': ' ',
+    '\u200A': ' ',
+  };
+
+  static String _propre(String texte) {
+    var r = texte;
+    for (final e in _remplacements.entries) {
+      r = r.replaceAll(e.key, e.value);
+    }
+    final sb = StringBuffer();
+    for (final c in r.runes) {
+      final ok =
+          c == 0x0A || (c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0xFF);
+      sb.write(ok ? String.fromCharCode(c) : '?');
+    }
+    return sb.toString();
+  }
+
+  static String _dateFr(DateTime d) {
+    String d2(int n) => n.toString().padLeft(2, '0');
+    return '${d2(d.day)}/${d2(d.month)}/${d.year} ${d2(d.hour)}:${d2(d.minute)}';
+  }
+
   static Future<void> genererRapport(RapportData data) async {
-    // ✅ CORRECTION ENCODAGE : Utilisation de la police Helvetica native
     final font = pw.Font.helvetica();
     final fontBold = pw.Font.helveticaBold();
 
-    final pdf = pw.Document();
+    // ✅ Titre du projet : jamais vide, nettoyé, identique partout
+    final nomProjet = _propre(data.nomProjet.trim().isEmpty
+        ? 'Projet sans nom'
+        : data.nomProjet.trim());
+    final ville = _propre(
+        data.ville.trim().isEmpty ? 'Non renseigné' : data.ville.trim());
+    final maintenant = DateTime.now();
+
+    final pdf = pw.Document(
+      title: 'NURU PV - Rapport de dimensionnement - $nomProjet',
+      author: 'NURU PV',
+    );
 
     pw.TextStyle styleNormal() => pw.TextStyle(font: font, fontSize: 9);
     pw.TextStyle styleBold() => pw.TextStyle(
         font: fontBold, fontSize: 9, fontWeight: pw.FontWeight.bold);
-    pw.TextStyle styleTitle() => pw.TextStyle(
-        font: fontBold,
-        fontSize: 14,
-        fontWeight: pw.FontWeight.bold,
-        color: PdfColors.blue900);
     pw.TextStyle styleSubtitle() => pw.TextStyle(
         font: fontBold,
         fontSize: 11,
@@ -281,31 +339,28 @@ class PdfService {
         fontSize: 11,
         fontWeight: pw.FontWeight.bold,
         color: PdfColors.green800);
-    pw.TextStyle styleRed() => pw.TextStyle(
-        font: fontBold,
-        fontSize: 11,
-        fontWeight: pw.FontWeight.bold,
-        color: PdfColors.red800);
 
-    // Helper pour les lignes
+    // ---------- Ligne standard ----------
     pw.Widget row(String label, String value,
-        {bool bold = false, PdfColor? color}) {
+        {bool bold = false, PdfColor? color, bool wide = false}) {
       return pw.Container(
         padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 4),
-        decoration: pw.BoxDecoration(
+        decoration: const pw.BoxDecoration(
           border: pw.Border(
               bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5)),
         ),
         child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Expanded(
-              flex: 3,
-              child: pw.Text(label, style: bold ? styleBold() : styleNormal()),
+              flex: wide ? 2 : 3,
+              child: pw.Text(_propre(label),
+                  style: bold ? styleBold() : styleNormal()),
             ),
             pw.Expanded(
-              flex: 2,
+              flex: wide ? 3 : 2,
               child: pw.Text(
-                value,
+                _propre(value),
                 style: (bold ? styleBold() : styleNormal()).copyWith(
                   color: color ?? PdfColors.black,
                 ),
@@ -317,11 +372,11 @@ class PdfService {
       );
     }
 
-    // ✅ Helper pour une ligne avec commentaire vert
+    // ---------- Ligne avec commentaire vert ----------
     pw.Widget rowWithComment(String label, String value, String comment) {
       return pw.Container(
         padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 4),
-        decoration: pw.BoxDecoration(
+        decoration: const pw.BoxDecoration(
           border: pw.Border(
               bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5)),
         ),
@@ -330,7 +385,7 @@ class PdfService {
           children: [
             pw.Expanded(
               flex: 3,
-              child: pw.Text(label, style: styleNormal()),
+              child: pw.Text(_propre(label), style: styleNormal()),
             ),
             pw.Expanded(
               flex: 2,
@@ -338,13 +393,13 @@ class PdfService {
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
                   pw.Text(
-                    value,
+                    _propre(value),
                     style: styleNormal(),
                     textAlign: pw.TextAlign.right,
                   ),
                   pw.SizedBox(height: 1),
                   pw.Text(
-                    comment,
+                    _propre(comment),
                     style: pw.TextStyle(
                       font: font,
                       fontSize: 8,
@@ -361,7 +416,7 @@ class PdfService {
       );
     }
 
-    // ✅ Helper pour les alertes (sans émojis)
+    // ---------- Encadré d'alerte ----------
     pw.Widget alertBox(String title, String message,
         {bool isCritical = false}) {
       return pw.Container(
@@ -378,14 +433,14 @@ class PdfService {
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text(title,
+            pw.Text(_propre(title),
                 style: pw.TextStyle(
                     font: fontBold,
                     fontSize: 10,
                     color:
                         isCritical ? PdfColors.red900 : PdfColors.orange900)),
             pw.SizedBox(height: 4),
-            pw.Text(message,
+            pw.Text(_propre(message),
                 style: pw.TextStyle(
                     font: font,
                     fontSize: 8,
@@ -400,12 +455,12 @@ class PdfService {
       return pw.Container(
         margin: const pw.EdgeInsets.only(top: 12, bottom: 6),
         padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-        decoration: pw.BoxDecoration(
+        decoration: const pw.BoxDecoration(
           color: PdfColors.blue50,
           border: pw.Border(
               left: pw.BorderSide(color: PdfColors.blue900, width: 3)),
         ),
-        child: pw.Text(title, style: styleSubtitle()),
+        child: pw.Text(_propre(title), style: styleSubtitle()),
       );
     }
 
@@ -413,22 +468,39 @@ class PdfService {
       return pw.Container(
         margin: const pw.EdgeInsets.only(top: 12, bottom: 6),
         padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-        decoration: pw.BoxDecoration(
+        decoration: const pw.BoxDecoration(
           color: PdfColors.green50,
           border: pw.Border(
               left: pw.BorderSide(color: PdfColors.green800, width: 3)),
         ),
-        child: pw.Text(title, style: styleGreen()),
+        child: pw.Text(_propre(title), style: styleGreen()),
       );
     }
+
+    final String regimeC = 'C';
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(25),
+        // ✅ Pied de page : même titre de projet sur toutes les pages
+        footer: (pw.Context ctx) => pw.Container(
+          margin: const pw.EdgeInsets.only(top: 6),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text('NURU PV - $nomProjet',
+                  style: pw.TextStyle(
+                      font: font, fontSize: 8, color: PdfColors.grey700)),
+              pw.Text('Page ${ctx.pageNumber} / ${ctx.pagesCount}',
+                  style: pw.TextStyle(
+                      font: font, fontSize: 8, color: PdfColors.grey700)),
+            ],
+          ),
+        ),
         build: (pw.Context context) {
           return [
-            // En-tête
+            // ==================== EN-TÊTE ====================
             pw.Container(
               padding: const pw.EdgeInsets.all(12),
               decoration: pw.BoxDecoration(
@@ -438,43 +510,65 @@ class PdfService {
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('NURU PV — Rapport de Dimensionnement',
+                  pw.Text('NURU PV - Rapport de Dimensionnement',
                       style: pw.TextStyle(
                           font: fontBold,
                           color: PdfColors.white,
                           fontSize: 14)),
-                  pw.Text(DateTime.now().toString().substring(0, 16),
+                  pw.Text(_dateFr(maintenant),
                       style: pw.TextStyle(
                           font: font, color: PdfColors.white, fontSize: 9)),
                 ],
               ),
             ),
             pw.SizedBox(height: 10),
-            pw.Text('PROJET : ${data.nomProjet}',
+            pw.Text('PROJET : $nomProjet',
                 style: pw.TextStyle(
                     font: fontBold,
                     fontSize: 14,
                     fontWeight: pw.FontWeight.bold)),
-            pw.Text('Site : ${data.ville}', style: styleNormal()),
+            pw.Text('Site : $ville', style: styleNormal()),
             pw.Text(
-                'Type de système : ${data.typeSysteme} — Secours : ${data.secours}',
+                _propre(
+                    'Type de système : ${data.typeSysteme} - Secours : ${data.secours}'),
                 style: styleNormal()),
             pw.Divider(),
 
-            // ==================== SYNTHÈSE ====================
-            sectionTitle('SYNTHÈSE — NOMENCLATURE DE LA CENTRALE'),
+            // ==================== SYNTHÈSE (identique au tableau Résultats) ====================
+            sectionTitle('SYNTHÈSE - NOMENCLATURE DE LA CENTRALE'),
+            if (data.statutGlobalOk != null)
+              row('Statut global des contrôles',
+                  data.statutGlobalOk! ? 'OK' : 'VOIR ALERTES',
+                  bold: true,
+                  color: data.statutGlobalOk!
+                      ? PdfColors.green800
+                      : PdfColors.orange800),
+            row('Type de système', data.typeSysteme),
+            row('Source de secours', data.secours),
             row('Champ photovoltaïque',
-                '${data.nombreModules} × ${data.moduleNom} (${data.modulesEnSerie}S × ${data.stringsEnParallele}P)'),
+                '${data.nombreModules} × ${data.moduleNom} (${data.modulesEnSerie}S × ${data.stringsEnParallele}P)',
+                wide: true),
             row('Régulateur MPPT',
-                '${data.nombreMpptNecessaires} × ${data.regulateurNom}'),
+                '${data.nombreMpptNecessaires} × ${data.regulateurNom}',
+                wide: true),
             row('Batterie',
-                '${data.batterieTotalUnites} × ${data.batterieNom} (${data.batterieUnitesEnSerie}S × ${data.batterieBranchesParallele}P)'),
+                '${data.batterieTotalUnites} × ${data.batterieNom} (${data.batterieUnitesEnSerie}S × ${data.batterieBranchesParallele}P)',
+                wide: true),
             row('Onduleur-chargeur',
-                '${data.onduleurNombreNecessaires} × ${data.onduleurNom}'),
+                '${data.onduleurNombreNecessaires} × ${data.onduleurNom}',
+                wide: true),
+            row('Câbles',
+                'PV: ${data.cablePvSection} mm² · Bat: ${data.cableBatterieSection} mm² · AC: ${data.cableAcSection} mm²',
+                wide: true),
+            row('Protections',
+                'Fusible DC: ${data.fusibleDc.toStringAsFixed(0)} A · Disj AC: ${data.disjoncteurAc.toStringAsFixed(0)} A',
+                wide: true),
             row('Puissance PV installée',
                 '${data.puissancePvInstallee.toStringAsFixed(0)} Wc'),
             row('Énergie batterie installée',
                 '${(data.batterieCapaciteInstalleeWh / 1000).toStringAsFixed(2)} kWh'),
+            row('Puissance onduleur (totale)',
+                '${data.onduleurPuissanceContinueTotale.toStringAsFixed(0)} W'),
             row('Surface à prévoir',
                 '${data.surfaceTotale.toStringAsFixed(1)} m²'),
             row('Taux de couverture',
@@ -518,7 +612,7 @@ class PdfService {
 
             // ==================== 2. SITE ====================
             sectionTitle('2. SITE ET CONDITIONS'),
-            row('Site', data.ville),
+            row('Site', ville),
             row('PSH défavorable',
                 '${data.pshDefavorable.toStringAsFixed(2)} h/j'),
             row('PSH moyen', '${data.pshMoyen.toStringAsFixed(2)} h/j'),
@@ -582,13 +676,13 @@ class PdfService {
             row('Autonomie réelle',
                 '${data.batterieAutonomieReelleJours.toStringAsFixed(2)} j'),
             row('Régime de charge réel',
-                '${data.batterieRegimeChargeReel.toStringAsFixed(2)} C'),
+                '${data.batterieRegimeChargeReel.toStringAsFixed(2)} $regimeC'),
             row('Régime de charge max',
-                data.batterieRegimeChargeMax.toStringAsFixed(2)),
+                '${data.batterieRegimeChargeMax.toStringAsFixed(2)} $regimeC'),
             row('Régime de décharge réel',
-                '${data.batterieRegimeDechargeReel.toStringAsFixed(2)} C'),
+                '${data.batterieRegimeDechargeReel.toStringAsFixed(2)} $regimeC'),
             row('Régime de décharge max',
-                data.batterieRegimeDechargeMax.toStringAsFixed(2)),
+                '${data.batterieRegimeDechargeMax.toStringAsFixed(2)} $regimeC'),
             row('Tension charge max banc',
                 '${data.batterieTensionChargeMaxBanc.toStringAsFixed(1)} V'),
             row('Coût par kWh restitué',
@@ -630,7 +724,7 @@ class PdfService {
             row('Courant DC max par onduleur',
                 '${data.onduleurCourantDcMaxParOnduleur.toStringAsFixed(1)} A'),
 
-            // ==================== 8. CÂBLES ====================
+            // ==================== 8. CÂBLES ET PROTECTIONS ====================
             sectionTitle('8. CÂBLES ET PROTECTIONS'),
             row('Fusible batterie', '${data.fusibleDc.toStringAsFixed(0)} A'),
             row('Section batterie retenue', '${data.cableBatterieSection} mm²'),
@@ -716,9 +810,12 @@ class PdfService {
                 borderRadius: pw.BorderRadius.circular(4),
               ),
               child: pw.Text(
-                'Cette section propose une configuration optimisée en intégrant des règles d\'efficacité énergétique '
-                '(passage aux LED, réduction du gaspillage, meilleure répartition). Elle permet de réduire la puissance '
-                'crête nécessaire et le coût global de l\'installation.',
+                _propre(
+                    'Cette section propose une configuration optimisée en intégrant des règles d\'efficacité énergétique '
+                    '(passage aux LED, réduction du gaspillage, meilleure répartition). Elle permet de réduire la puissance '
+                    'crête nécessaire et le coût global de l\'installation. '
+                    'Valeurs indicatives obtenues avec des coefficients forfaitaires (-20 % PV, -15 % batterie, -10 % onduleur), '
+                    'et non par un nouveau dimensionnement.'),
                 style: pw.TextStyle(
                   font: font,
                   fontSize: 8,
@@ -741,18 +838,28 @@ class PdfService {
                 'Puissance onduleur',
                 '${data.onduleurPuissanceContinueTotale.toStringAsFixed(0)} W',
                 'Optimisé : ${(data.onduleurPuissanceContinueTotale * 0.9).toStringAsFixed(0)} W'),
-            rowWithComment(
-                'Budget estimé',
-                '${data.budgetSousTotal.toStringAsFixed(0)} \$',
-                'Économie estimée : ${(data.budgetSousTotal * 0.2).toStringAsFixed(0)} \$'),
+            // ✅ Plus de "0 $" quand les prix ne sont pas renseignés
+            if (data.budgetDisponible)
+              rowWithComment(
+                  'Budget estimé',
+                  '${data.budgetSousTotal.toStringAsFixed(0)} \$',
+                  'Économie estimée : ${(data.budgetSousTotal * 0.2).toStringAsFixed(0)} \$')
+            else
+              row('Budget estimé', 'Non disponible (prix non renseignés)'),
           ];
         },
       ),
     );
 
+    // ✅ Nom de fichier propre (sans caractères interdits) et daté
+    final nomFichier = nomProjet.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
+    final d = maintenant;
+    String d2(int n) => n.toString().padLeft(2, '0');
+    final dateFichier = '${d.year}${d2(d.month)}${d2(d.day)}';
+
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'Rapport_${data.nomProjet.replaceAll(' ', '_')}.pdf',
+      name: 'Rapport_${nomFichier}_$dateFichier.pdf',
     );
   }
 }
