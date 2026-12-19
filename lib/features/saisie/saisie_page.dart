@@ -124,6 +124,8 @@ class _SaisiePageState extends State<SaisiePage> {
   final _longueurPvController = TextEditingController(text: "7.0");
   final _longueurBatterieController = TextEditingController(text: "1.5");
   final _longueurAcController = TextEditingController(text: "1.0");
+  final _reseauHeuresController = TextEditingController(text: "12");
+  final _reseauDebutController = TextEditingController(text: "18");
 
   bool _isLoadingApi = false;
 
@@ -171,6 +173,11 @@ class _SaisiePageState extends State<SaisiePage> {
   }
 
   void _chargerParametresExistants() {
+    // Retrouve la ville déjà choisie (sinon on retombait toujours sur Kindu)
+    final siteActif = _box.get('site_actif', defaultValue: null);
+    if (siteActif is Map && siteActif['nom'] != null) {
+      _selectedVille = siteActif['nom'].toString();
+    }
     final Map? params = _box.get('parametres', defaultValue: null);
     if (params != null) {
       if (params['nomProjet'] != null)
@@ -191,6 +198,10 @@ class _SaisiePageState extends State<SaisiePage> {
             params['longueurBatterie'].toString();
       if (params['longueurAc'] != null)
         _longueurAcController.text = params['longueurAc'].toString();
+      if (params['reseauHeures'] != null)
+        _reseauHeuresController.text = params['reseauHeures'].toString();
+      if (params['reseauDebut'] != null)
+        _reseauDebutController.text = params['reseauDebut'].toString();
       if (params['tensionBus'] != null) {
         double tb = (params['tensionBus'] as num).toDouble();
         _selectedTensionBus = tb == 0 || params['tensionBusAuto'] == true
@@ -389,6 +400,31 @@ class _SaisiePageState extends State<SaisiePage> {
             (ville['longitude'] as num?)?.toStringAsFixed(2) ?? '25.92';
       });
     }
+  }
+
+  /// Enregistre tout de suite la ville choisie comme site actif, pour que la
+  /// page Résultats et le PDF utilisent cette ville.
+  Future<void> _enregistrerSiteActif() async {
+    final nom = _selectedVille;
+    if (nom == null || nom.isEmpty) return;
+    final trouvee = VillesService.trouver(_box, nom);
+    if (trouvee == null) return;
+    final site = Map<String, dynamic>.from(trouvee);
+
+    void surcharge(String cle, TextEditingController c) {
+      final v = _lireNombre(c);
+      if (v != null) site[cle] = v;
+    }
+
+    surcharge('pshDefavorable', _pshDefavorableController);
+    surcharge('pshMoyen', _pshMoyenController);
+    surcharge('tempMax', _tempMaxController);
+    surcharge('tempMin', _tempMinController);
+    surcharge('altitude', _altitudeController);
+    surcharge('latitude', _latitudeController);
+    surcharge('longitude', _longitudeController);
+    site['nom'] = nom;
+    await _box.put('site_actif', site);
   }
 
   Future<void> _chargerDonneesApi(String villeNom,
@@ -1205,22 +1241,28 @@ class _SaisiePageState extends State<SaisiePage> {
     int nOnd = 1;
 
     if (!b.vide) {
-      final puissanceRecVA = (b.puissanceOnduleur / 0.8) * cst.margeOnduleur;
-      nOnd = (puissanceRecVA / pUnit).ceil();
+      // Même règle que la page Résultats :
+      //  - continu = P simultanée × 1,10
+      //  - la pointe (P simultanée + surcharge) est couverte par la
+      //    surcharge de l'onduleur (surchargeMax)
+      final double pContinue = b.puissanceSimultanee * 1.10;
+      final double pPic = b.puissanceOnduleur;
+      double surch = _valNum(d, 'surchargeMax');
+      if (surch <= 0) surch = 2.0;
+      if (surch < 1.0) surch = 1.0;
+
+      final int nbContinu = (pContinue / pUnit).ceil();
+      final int nbPointe = (pPic / (pUnit * surch)).ceil();
+      nOnd = nbContinu > nbPointe ? nbContinu : nbPointe;
       if (nOnd < 1) nOnd = 1;
 
       if (nOnd > 1) {
+        final double pMini =
+            pContinue > pPic / surch ? pContinue : pPic / surch;
         l.add(_warn('Onduleur sous-dimensionné',
-            'Vos charges demandent ≈ ${puissanceRecVA.toStringAsFixed(0)} VA (avec marge) : il faudrait $nOnd × « $nom » (${pUnit.toStringAsFixed(0)} W) en parallèle.',
+            'Vos charges demandent ≈ ${pContinue.toStringAsFixed(0)} W en continu (P simultanée + 10 %) et ${pPic.toStringAsFixed(0)} W en pointe de démarrage : avec « $nom » (${pUnit.toStringAsFixed(0)} W, surcharge ×${surch.toStringAsFixed(1)}), il en faudrait $nOnd en parallèle.',
             suggestion:
-                'Choisissez un onduleur d\'au moins ${puissanceRecVA.toStringAsFixed(0)} VA, ou réduisez les charges / le facteur de simultanéité.',
-            image: 'onduleur.jpg'));
-      }
-      if (b.pic > pUnit * 2.0) {
-        l.add(_warn('Surcharge de démarrage non supportée',
-            'Pic de démarrage ≈ ${b.pic.toStringAsFixed(0)} W, supérieur à la surcharge admissible (2 × ${pUnit.toStringAsFixed(0)} = ${(pUnit * 2).toStringAsFixed(0)} W).',
-            suggestion:
-                'Prenez un onduleur plus puissant ou ajoutez un démarreur progressif sur le moteur le plus gourmand.',
+                'Choisissez un onduleur d\'au moins ${pMini.toStringAsFixed(0)} W continu, ou réduisez les charges / le facteur de simultanéité.',
             image: 'onduleur.jpg'));
       }
       final iDc = pUnit / (bus * cst.tensionMiniBancRatio * rend);
@@ -1753,6 +1795,12 @@ class _SaisiePageState extends State<SaisiePage> {
       'longueurBatterie':
           double.tryParse(_longueurBatterieController.text) ?? 1.5,
       'longueurAc': double.tryParse(_longueurAcController.text) ?? 1.0,
+      'reseauHeures': (double.tryParse(_reseauHeuresController.text) ?? 12.0)
+          .clamp(0, 24)
+          .round(),
+      'reseauDebut': (double.tryParse(_reseauDebutController.text) ?? 18.0)
+          .clamp(0, 23)
+          .round(),
     });
 
     final villeTrouvee = VillesService.trouver(_box, _selectedVille!);
@@ -1764,6 +1812,7 @@ class _SaisiePageState extends State<SaisiePage> {
     }
     final Map<String, dynamic> villeActive =
         Map<String, dynamic>.from(villeTrouvee);
+    villeActive['nom'] = _selectedVille;
 
     // Les valeurs modifiées à la main dans l'onglet Site sont prises en compte
     void surcharge(String cle, TextEditingController c) {
@@ -2056,6 +2105,8 @@ class _SaisiePageState extends State<SaisiePage> {
     });
     _chargerVillesHive();
 
+    _chargerVillesHive();
+    await _enregistrerSiteActif();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Données de ${site.nom} enregistrées !')));
@@ -2267,6 +2318,16 @@ class _SaisiePageState extends State<SaisiePage> {
             (val) => setState(() => _selectedSecours = val!)),
         _buildAlertesInline(_alertesSecours()),
         _buildAlertesInline(_alertesReseauGroupe()),
+        if (_secoursReseau) ...[
+          const SizedBox(height: 16),
+          _buildTextField('Heures de réseau disponibles par jour (0 à 24)',
+              _reseauHeuresController,
+              suffixText: '24 = réseau stable'),
+          const SizedBox(height: 16),
+          _buildTextField('Heure de début de la plage réseau (0 à 23)',
+              _reseauDebutController,
+              suffixText: 'ex. 18 = à partir de 18 h'),
+        ],
         const SizedBox(height: 16),
         _buildDropdown('Famille de batterie', famillesBatteries.keys.toList(),
             _familleSelectionnee, (val) {
@@ -2329,7 +2390,10 @@ class _SaisiePageState extends State<SaisiePage> {
                 child: _buildDropdown(
                     'Site (Ville)', _villesList, _selectedVille, (val) {
               setState(() => _selectedVille = val);
-              if (val != null) _chargerDonneesVilleDepuisHive(val);
+              if (val != null) {
+                _chargerDonneesVilleDepuisHive(val);
+                _enregistrerSiteActif();
+              }
             })),
             const SizedBox(width: 10),
             IconButton(
