@@ -8,13 +8,13 @@ import '../../core/services/weather_service.dart';
 import '../../core/models/site_data.dart';
 import '../../core/calculs/battery_calculator.dart';
 import '../../core/calculs/groupe_calculator.dart';
-import '../../core/calculs/couplage_ac_calc.dart';
 import '../../core/constants/calc_constants.dart';
 import '../../core/data/villes_rdc_data.dart';
 import '../../core/services/villes_service.dart';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:universal_html/html.dart' as html;
+import 'onduleur_champ_selector.dart';
 
 enum _Niveau { ok, avertissement, bloquant }
 
@@ -134,15 +134,8 @@ class _SaisiePageState extends State<SaisiePage> {
   final List<String> _architectures = ['Couplage DC', 'Couplage AC'];
   String _selectedArchitecture = 'Couplage DC';
   final _partAcController = TextEditingController(); // vide = Auto
-  final _champNomController =
-      TextEditingController(text: OnduleurChamp.froniusEco27.nom);
-  final _champPuissanceKwController = TextEditingController(text: '27');
-  final _champRendementController = TextEditingController(text: '0.98');
-  final _champVMaxController = TextEditingController(text: '1000');
-  final _champVMpptMinController = TextEditingController(text: '580');
-  final _champVMpptMaxController = TextEditingController(text: '850');
-  final _champImaxController = TextEditingController(text: '47.7');
-  final _champNbMpptController = TextEditingController(text: '1');
+  Map<String, dynamic>? _champChoisi;
+  Map? _ancienChamp;
 
   final List<String> _typesSysteme = ['Autonome', 'Hybride'];
   final List<String> _secoursList = [
@@ -201,16 +194,9 @@ class _SaisiePageState extends State<SaisiePage> {
       }
       _partAcController.text =
           params['partAcPct'] == null ? '' : params['partAcPct'].toString();
-      final champ = OnduleurChamp.fromMap(
-          params['champ'] is Map ? params['champ'] as Map : null);
-      _champNomController.text = champ.nom;
-      _champPuissanceKwController.text = (champ.puissanceAcW / 1000).toString();
-      _champRendementController.text = champ.rendement.toString();
-      _champVMaxController.text = champ.vMax.toString();
-      _champVMpptMinController.text = champ.vMpptMin.toString();
-      _champVMpptMaxController.text = champ.vMpptMax.toString();
-      _champImaxController.text = champ.courantMaxMppt.toString();
-      _champNbMpptController.text = champ.nbMppt.toString();
+      _ancienChamp = params['champ'] is Map ? params['champ'] as Map : null;
+      _champChoisi =
+          trouverOnduleurChamp(_box, _ancienChamp?['nom']?.toString());
       if (params['nomProjet'] != null)
         _nomProjetController.text = params['nomProjet'].toString();
       if (params['marge'] != null)
@@ -1435,6 +1421,12 @@ class _SaisiePageState extends State<SaisiePage> {
   // ============================================================
   List<_AlerteComposant> _alertesIntegrite() {
     final l = <_AlerteComposant>[];
+    if (_selectedArchitecture == 'Couplage AC' && _champChoisi == null) {
+      l.add(_bloq('Onduleur de champ non choisi',
+          'En couplage AC, choisissez un onduleur réseau du catalogue.',
+          suggestion: 'Onglet Projet : « Nouvel onduleur » si la liste est vide.',
+          image: 'onduleur.jpg'));
+    }
     if (_selectedModulePv != 'Auto' && _moduleSelectionneDetails == null) {
       l.add(_bloq('Panneau introuvable',
           'Le panneau "$_selectedModulePv" n\'existe plus dans le catalogue ou est incomplet.',
@@ -1807,27 +1799,13 @@ class _SaisiePageState extends State<SaisiePage> {
 
     if (_selectedTypeSysteme == 'Autonome') _selectedSecours = 'Aucun';
 
-    double nb(TextEditingController c, double def) =>
-        double.tryParse(c.text.trim().replaceAll(',', '.')) ?? def;
     final partAcSaisie =
         double.tryParse(_partAcController.text.trim().replaceAll(',', '.'));
 
     _box.put('parametres', {
       'architecture': _selectedArchitecture,
       'partAcPct': partAcSaisie?.clamp(0.0, 100.0), // null = Auto
-      'champ': OnduleurChamp(
-        nom: _champNomController.text.trim().isEmpty
-            ? 'Onduleur de champ'
-            : _champNomController.text.trim(),
-        puissanceAcW: nb(_champPuissanceKwController, 27) * 1000,
-        rendement: nb(_champRendementController, 0.98).clamp(0.5, 1.0),
-        vMax: nb(_champVMaxController, 1000),
-        vMpptMin: nb(_champVMpptMinController, 580),
-        vMpptMax: nb(_champVMpptMaxController, 850),
-        courantMaxMppt: nb(_champImaxController, 47.7),
-        nbMppt: nb(_champNbMpptController, 1).round().clamp(1, 12),
-        triphase: true,
-      ).toMap(),
+      'champ': _champChoisi ?? _ancienChamp,
       'nomProjet': _nomProjetController.text,
       'marge': double.tryParse(_margeController.text) ?? 0.0,
       'simultaneite':
@@ -2364,7 +2342,7 @@ class _SaisiePageState extends State<SaisiePage> {
             'champ (réseau / grid-tie) branché sur le bus AC. L\'onduleur-'
             'chargeur utilise le surplus pour charger les batteries. Le reste '
             'du champ reste en couplage DC (régulateurs MPPT). Les valeurs '
-            'ci-dessous sont à recopier de la fiche technique.',
+            'de l\'onduleur réseau viennent du catalogue.',
             style: TextStyle(fontSize: 12.5, height: 1.4)),
       ),
       gap,
@@ -2372,27 +2350,12 @@ class _SaisiePageState extends State<SaisiePage> {
           'Part du champ sur l\'onduleur de champ (%)', _partAcController,
           suffixText: 'Vide = automatique'),
       gap,
-      _buildTextField('Onduleur de champ (nom)', _champNomController),
-      gap,
-      _buildTextField('Puissance AC nominale', _champPuissanceKwController,
-          suffixText: 'kW'),
-      gap,
-      _buildTextField('Rendement', _champRendementController,
-          suffixText: '0–1'),
-      gap,
-      _buildTextField('Tension DC max absolue', _champVMaxController,
-          suffixText: 'V'),
-      gap,
-      _buildTextField('Tension MPPT mini', _champVMpptMinController,
-          suffixText: 'V'),
-      gap,
-      _buildTextField('Tension MPPT maxi', _champVMpptMaxController,
-          suffixText: 'V'),
-      gap,
-      _buildTextField('Courant DC max par entrée MPPT', _champImaxController,
-          suffixText: 'A'),
-      gap,
-      _buildTextField('Nombre d\'entrées MPPT', _champNbMpptController),
+      OnduleurChampSelector(
+        box: _box,
+        selection: _champChoisi,
+        brouillon: _ancienChamp,
+        onChanged: (v) => setState(() => _champChoisi = v),
+      ),
     ];
   }
 

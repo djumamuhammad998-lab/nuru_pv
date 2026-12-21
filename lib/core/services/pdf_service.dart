@@ -121,6 +121,9 @@ class RapportData {
   final double regulateurCourant;
   final double regulateurTensionMax;
   final int nombreMpptNecessaires;
+  final bool sansRegulateur;
+  final List<List<String>> lignesCouplageAc;
+  final double budgetOnduleurChamp;
 
   // Détails MPPT et alertes
   final double mpptCourantTotal;
@@ -320,6 +323,9 @@ class RapportData {
     required this.regulateurCourant,
     required this.regulateurTensionMax,
     required this.nombreMpptNecessaires,
+    this.sansRegulateur = false,
+    this.lignesCouplageAc = const [],
+    this.budgetOnduleurChamp = 0,
     required this.mpptCourantTotal,
     required this.mpptCourantParMppt,
     required this.mpptStringsMaxParMppt,
@@ -814,11 +820,19 @@ class PdfService {
             row('Type de système', data.typeSysteme),
             row('Source de secours', data.secours),
             row('Champ photovoltaïque',
-                '${data.nombreModules} × ${data.moduleNom} (${data.modulesEnSerie}S × ${data.stringsEnParallele}P)',
+                data.lignesCouplageAc.isEmpty
+                    ? '${data.nombreModules} × ${data.moduleNom} (${data.modulesEnSerie}S × ${data.stringsEnParallele}P)'
+                    : '${data.nombreModules} × ${data.moduleNom} (détail en 5 bis)',
                 wide: true),
-            row('Régulateur MPPT',
-                '${data.nombreMpptNecessaires} × ${data.regulateurNom}',
+            row(
+                'Régulateur MPPT',
+                data.sansRegulateur
+                    ? 'Aucun (tout le champ est en AC)'
+                    : '${data.nombreMpptNecessaires} × ${data.regulateurNom}',
                 wide: true),
+            if (data.lignesCouplageAc.isNotEmpty)
+              row('Onduleur de champ', data.lignesCouplageAc.first[1],
+                  wide: true),
             row('Batterie',
                 '${data.batterieTotalUnites} × ${data.batterieNom} (${data.batterieUnitesEnSerie}S × ${data.batterieBranchesParallele}P)',
                 wide: true),
@@ -978,16 +992,22 @@ class PdfService {
 
             // ==================== 4. CHAMP PV ====================
             sectionTitle('4. CHAMP PHOTOVOLTAÏQUE'),
+            if (data.lignesCouplageAc.isNotEmpty)
+              row(
+                  'Strings détaillés ci-dessous',
+                  data.sansRegulateur
+                      ? 'côté onduleur de champ'
+                      : 'partie DC (AC : voir 5 bis)'),
             row('Puissance PV nécessaire P_pv = E_dim / (PSH x PR)',
                 '${data.puissancePvNecessaire.toStringAsFixed(0)} Wc'),
             if (data.nombreModulesAvantArrondi > 0)
               row('Nombre de modules (avant arrondi aux strings)',
                   f(data.nombreModulesAvantArrondi)),
             if (data.modulesSerieMax > 0)
-              row('Modules en série max (régulateur retenu)',
+              row(data.sansRegulateur ? 'Modules en série max (onduleur de champ)' : 'Modules en série max (régulateur retenu)',
                   f(data.modulesSerieMax)),
             if (data.modulesSerieMin > 0)
-              row('Modules en série min (régulateur retenu)',
+              row(data.sansRegulateur ? 'Modules en série min (onduleur de champ)' : 'Modules en série min (régulateur retenu)',
                   f(data.modulesSerieMin)),
             row('Modules en série par string Ns', '${data.modulesEnSerie}'),
             row('Strings en parallèle Np', '${data.stringsEnParallele}'),
@@ -1081,7 +1101,16 @@ class PdfService {
                 '${data.batterieDureeVieIndicative.toStringAsFixed(0)} ans'),
 
             // ==================== 6. RÉGULATEUR ====================
+            if (data.lignesCouplageAc.isNotEmpty) ...[
+              sectionTitle('5 bis. COUPLAGE AC'),
+              for (final l in data.lignesCouplageAc)
+                row(l[0], l[1], wide: true),
+            ],
             sectionTitle('6. RÉGULATEUR MPPT'),
+            if (data.sansRegulateur)
+              row('Statut', 'Aucun module en DC : régulateur non nécessaire',
+                  wide: true)
+            else ...[
             row('Régulateur retenu', data.regulateurNom),
             row('Courant de sortie du régulateur',
                 '${data.regulateurCourant.toStringAsFixed(0)} A'),
@@ -1097,6 +1126,7 @@ class PdfService {
             row('Strings max par régulateur', '${data.mpptStringsMaxParMppt}'),
             row('Nombre nécessaire', '${data.nombreMpptNecessaires}',
                 bold: true),
+            ],
 
             // ==================== 7. ONDULEUR ====================
             sectionTitle('7. ONDULEUR-CHARGEUR'),
@@ -1322,6 +1352,12 @@ class PdfService {
               row('Régulateurs',
                   '${data.budgetRegulateurs.toStringAsFixed(0)} \$'),
               row('Onduleurs', '${data.budgetOnduleurs.toStringAsFixed(0)} \$'),
+              if (data.lignesCouplageAc.isNotEmpty)
+                row(
+                    'Onduleur de champ',
+                    data.budgetOnduleurChamp > 0
+                        ? '${data.budgetOnduleurChamp.toStringAsFixed(0)} \$'
+                        : 'Prix non renseigné'),
               row('Sous-total équipements',
                   '${data.budgetSousTotal.toStringAsFixed(0)} \$',
                   bold: true),

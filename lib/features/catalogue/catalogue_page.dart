@@ -62,24 +62,166 @@ class _CataloguePageState extends State<CataloguePage> {
     _chargerCatalogue();
   }
 
+  // ---------- Champs techniques supplémentaires : [libellé, défaut] ----------
+  static const Map<String, Map<String, List<String>>> _champsSup = {
+    'Onduleurs réseau': {
+      'puissanceAcW': ['Puissance AC nominale (W)', ''],
+      'rendement': ['Rendement (ex: 0.98)', '0.98'],
+      'vMax': ['Tension DC max (V)', ''],
+      'vMpptMin': ['Tension MPPT mini (V)', ''],
+      'vMpptMax': ['Tension MPPT maxi (V)', ''],
+      'courantMaxMppt': ['Courant DC max par MPPT (A)', ''],
+      'nbMppt': ['Nombre d\'entrées MPPT', '1'],
+    },
+    'Onduleurs': {
+      'courantChargeur': ['Courant chargeur max (A)', '30'],
+      'surchargeMax': ['Surcharge max (× puissance continue)', '2'],
+    },
+    'Régulateurs': {
+      'vMpptMin': ['Tension PV mini de fonctionnement (V)', '15'],
+      'stringsMax': ['Strings en parallèle max', '4'],
+    },
+  };
+
+  Map<String, TextEditingController> _controleursSup([Map? e]) => {
+        for (final cat in _champsSup.entries)
+          for (final f in cat.value.entries)
+            '${cat.key}|${f.key}':
+                TextEditingController(text: '${e?[f.key] ?? f.value[1]}'),
+      };
+
+  List<Widget> _widgetsSup(
+          String categorie, Map<String, TextEditingController> c) =>
+      [
+        for (final f in (_champsSup[categorie] ?? {}).entries) ...[
+          const SizedBox(height: 10),
+          TextField(
+              controller: c['$categorie|${f.key}'],
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: f.value[0], border: const OutlineInputBorder())),
+        ],
+      ];
+
+  Map<String, dynamic> _valeursSup(
+      String categorie, Map<String, TextEditingController> c) {
+    final v = <String, dynamic>{
+      for (final f in (_champsSup[categorie] ?? {}).entries)
+        f.key: double.tryParse(
+                c['$categorie|${f.key}']!.text.trim().replaceAll(',', '.')) ??
+            double.tryParse(f.value[1]) ??
+            0.0,
+    };
+    for (final k in ['nbMppt', 'stringsMax']) {
+      if (v[k] != null) v[k] = (v[k] as double).round();
+    }
+    if (categorie == 'Onduleurs réseau') {
+      v['puissance'] = v['puissanceAcW'];
+      v['triphase'] = true;
+      v['specs'] =
+          '${v['puissanceAcW']} W • MPPT ${v['vMpptMin']}-${v['vMpptMax']} V • max ${v['vMax']} V';
+    }
+    return v;
+  }
+
+  bool _saisieValide(String categorie, Map<String, TextEditingController> c) {
+    if (categorie != 'Onduleurs réseau') return true;
+    final v = _valeursSup(categorie, c);
+    final ok = v['puissanceAcW'] > 0 &&
+        v['courantMaxMppt'] > 0 &&
+        v['nbMppt'] > 0 &&
+        v['rendement'] >= 0.5 &&
+        v['rendement'] <= 1 &&
+        v['vMpptMin'] > 0 &&
+        v['vMpptMin'] < v['vMpptMax'] &&
+        v['vMpptMax'] <= v['vMax'];
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Onduleur réseau : remplissez tout (MPPT mini < maxi ≤ tension max).'),
+          backgroundColor: Colors.red));
+    }
+    return ok;
+  }
+
+  /// Équipements de la centrale HK MBONDA (mémoire), ajoutés une seule fois.
+  void _ajouterEquipementsTfe() {
+    if (_box.get('tfe_equipements') == true) return;
+    final liste = List.from(_box.get('catalogue', defaultValue: []));
+    const equipements = <Map<String, dynamic>>[
+      {
+        'categorie': 'Onduleurs réseau',
+        'nom': 'Fronius Eco 27.0-3-S',
+        'marque': 'Fronius',
+        'prix': '0',
+        'puissance': 27000.0,
+        'puissanceAcW': 27000.0,
+        'rendement': 0.98,
+        'vMax': 1000.0,
+        'vMpptMin': 580.0,
+        'vMpptMax': 850.0,
+        'courantMaxMppt': 47.7,
+        'nbMppt': 1,
+        'triphase': true,
+        'specs': '27 kW • MPPT 580-850 V • max 1000 V',
+      },
+      {
+        'categorie': 'Régulateurs',
+        'nom': 'SmartSolar MPPT 150/85',
+        'marque': 'Victron',
+        'prix': '0',
+        'vMpptMax': 150.0,
+        'courant': 85.0,
+        'vMpptMin': 15.0,
+        'stringsMax': 4,
+        'tensionBusLiee': 'Auto',
+        'specs': 'Entrée max 150 V • Sortie 85 A • 12/24/48 V',
+      },
+      {
+        'categorie': 'Onduleurs',
+        'nom': 'Quattro 24/8000/200-100/100',
+        'marque': 'Victron',
+        'prix': '0',
+        'tension': 24.0,
+        'puissance': 6400.0,
+        'rendement': 0.94,
+        'courantChargeur': 200.0,
+        'surchargeMax': 2.5,
+        'tensionBusLiee': '24',
+        'specs': '24 V • 8000 VA / 6400 W • chargeur 200 A',
+      },
+    ];
+    for (final e in equipements) {
+      if (!liste.any((x) => x['nom'] == e['nom'])) {
+        liste.add(Map<String, dynamic>.from(e));
+      }
+    }
+    _box.put('catalogue', liste);
+    _box.put('tfe_equipements', true);
+  }
+
   void _chargerCatalogue() {
     final data = _box.get('catalogue', defaultValue: null);
     if (data == null || (data is List && data.isEmpty)) {
       if (!_box.containsKey('catalogue')) {
         _reinitialiserCatalogueBase();
       } else {
-        setState(() => _catalogue = List.from(data ?? []));
+        _ajouterEquipementsTfe();
+        setState(() => _catalogue = List.from(_box.get('catalogue')));
       }
     } else {
-      setState(() => _catalogue = List.from(data));
+      _ajouterEquipementsTfe();
+      setState(() => _catalogue = List.from(_box.get('catalogue')));
     }
   }
 
   void _reinitialiserCatalogueBase() {
     // On utilise la liste définie dans catalogue_defaut.dart
     final demoData = CatalogueDefaut.composants;
-    _box.put('catalogue', demoData);
-    setState(() => _catalogue = List.from(demoData));
+    _box.put('catalogue', List.from(demoData));
+    _box.delete('tfe_equipements');
+    _ajouterEquipementsTfe();
+    setState(() => _catalogue = List.from(_box.get('catalogue')));
   }
 
   List<String> get _categories {
@@ -93,10 +235,12 @@ class _CataloguePageState extends State<CataloguePage> {
       final matchCategorie =
           _categorieFiltre == 'Toutes' || item['categorie'] == _categorieFiltre;
       final matchRecherche = _recherche.isEmpty ||
-          (item['nom'] as String)
+          (item['nom'] ?? '')
+              .toString()
               .toLowerCase()
               .contains(_recherche.toLowerCase()) ||
-          (item['marque'] as String)
+          (item['marque'] ?? '')
+              .toString()
               .toLowerCase()
               .contains(_recherche.toLowerCase());
       return matchCategorie && matchRecherche;
@@ -139,6 +283,8 @@ class _CataloguePageState extends State<CataloguePage> {
     final vMpptMaxController = TextEditingController();
     final courantMpptController = TextEditingController();
 
+    final sup = _controleursSup();
+
     // Contrôleurs Accessoires
     String sousCategorieAccessoire = accessoiresParType.keys.first;
     String nomAccessoireSelectionne =
@@ -175,6 +321,7 @@ class _CataloguePageState extends State<CataloguePage> {
                           'Panneaux solaires',
                           'Batteries',
                           'Onduleurs',
+                          'Onduleurs réseau',
                           'Régulateurs',
                           'Accessoires'
                         ]
@@ -485,6 +632,8 @@ class _CataloguePageState extends State<CataloguePage> {
                       ],
                       // =========================================================
 
+                      ..._widgetsSup(categorie, sup),
+
                       const SizedBox(height: 10),
                       TextField(
                           controller: prixController,
@@ -511,6 +660,7 @@ class _CataloguePageState extends State<CataloguePage> {
                         : nomController.text;
 
                     if (nomFinal.isEmpty) return;
+                    if (!_saisieValide(categorie, sup)) return;
 
                     Map<String, dynamic> nouvelEquipement = {
                       'categorie': categorie,
@@ -591,6 +741,16 @@ class _CataloguePageState extends State<CataloguePage> {
                       });
                     }
 
+                    nouvelEquipement.addAll(_valeursSup(categorie, sup));
+                    if (categorie == 'Régulateurs') {
+                      final bus = double.tryParse(tensionBusLiee);
+                      if (bus == null) {
+                        nouvelEquipement.remove('tension');
+                      } else {
+                        nouvelEquipement['tension'] = bus;
+                      }
+                    }
+
                     final currentCatalogue =
                         List.from(_box.get('catalogue', defaultValue: []));
                     currentCatalogue.add(nouvelEquipement);
@@ -667,6 +827,14 @@ class _CataloguePageState extends State<CataloguePage> {
         TextEditingController(text: (equipement['vMpptMax'] ?? '').toString());
     final courantMpptController =
         TextEditingController(text: (equipement['courant'] ?? '').toString());
+
+    final sup = _controleursSup(equipement);
+    final double busReg = double.tryParse('${equipement['tension']}') ?? 0;
+    if (categorie == 'Régulateurs' &&
+        equipement['tensionBusLiee'] == null &&
+        [12, 24, 48].contains(busReg)) {
+      tensionBusLiee = busReg.toStringAsFixed(0);
+    }
 
     // Accessoires
     String sousCategorieAccessoire =
@@ -1014,6 +1182,8 @@ class _CataloguePageState extends State<CataloguePage> {
                                 border: OutlineInputBorder())),
                       ],
 
+                      ..._widgetsSup(categorie, sup),
+
                       const SizedBox(height: 10),
                       TextField(
                           controller: prixController,
@@ -1038,8 +1208,10 @@ class _CataloguePageState extends State<CataloguePage> {
                             : nomAccessoireSelectionne)
                         : nomController.text;
                     if (nomFinal.isEmpty) return;
+                    if (!_saisieValide(categorie, sup)) return;
 
                     Map<String, dynamic> equipementModifie = {
+                      ...equipement,
                       'categorie': categorie,
                       'nom': nomFinal,
                       'marque': marqueController.text.isEmpty
@@ -1117,6 +1289,16 @@ class _CataloguePageState extends State<CataloguePage> {
                         'specs':
                             '${quantiteAccessoireController.text} • ${descriptionAccessoireController.text}',
                       });
+                    }
+
+                    equipementModifie.addAll(_valeursSup(categorie, sup));
+                    if (categorie == 'Régulateurs') {
+                      final bus = double.tryParse(tensionBusLiee);
+                      if (bus == null) {
+                        equipementModifie.remove('tension');
+                      } else {
+                        equipementModifie['tension'] = bus;
+                      }
                     }
 
                     final currentCatalogue =
