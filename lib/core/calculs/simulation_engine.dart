@@ -56,6 +56,14 @@ class SimConfig {
   final double rendementChargeur;
   final double groupeLitresParKwh;
 
+  // --- Couplage AC (onduleur de champ sur le bus AC) ---
+  // puissancePvAcWc = part du champ raccordée à l'onduleur de champ
+  // (puissancePvWc = part DC passant par les régulateurs MPPT).
+  final double puissancePvAcWc;
+  final double puissanceOnduleurChampW; // 0 = pas de plafond
+  final double rendementOnduleurChamp;
+  final double chargeurAcMaxW; // puissance DC max de charge depuis le bus AC
+
   const SimConfig({
     required this.mode,
     required this.technoBatterie,
@@ -84,6 +92,10 @@ class SimConfig {
     this.chargeurMaxW = 0,
     this.rendementChargeur = 0.90,
     this.groupeLitresParKwh = 0.40,
+    this.puissancePvAcWc = 0,
+    this.puissanceOnduleurChampW = 0,
+    this.rendementOnduleurChamp = 0.98,
+    this.chargeurAcMaxW = 1e12,
   });
 }
 
@@ -256,6 +268,20 @@ class SimulationEngine {
           servie -= genChargeAc;
         }
 
+        // --- PV couplé AC : alimente d'abord les charges, sans batterie ---
+        double pvAcDcSide = 0, pvAcSortie = 0;
+        if (c.puissancePvAcWc > 0) {
+          pvAcDcSide = c.puissancePvAcWc * facPv * psh * f[h] * c.prChampPv;
+          pvAcSortie = pvAcDcSide * c.rendementOnduleurChamp;
+          if (c.puissanceOnduleurChampW > 0 &&
+              pvAcSortie > c.puissanceOnduleurChampW) {
+            pvAcSortie = c.puissanceOnduleurChampW;
+          }
+        }
+        final directAc = min(pvAcSortie, servie);
+        servie -= directAc;
+        final surplusAc = pvAcSortie - directAc;
+
         // --- Flux d'énergie ---
         double besoinDc = servie / etaInv;
         final direct = min(pv, besoinDc);
@@ -285,6 +311,19 @@ class SimulationEngine {
           genBatAc = entreeG / c.rendementChargeur;
         }
 
+        // Surplus du champ AC -> batterie (via le chargeur de l'onduleur-chargeur)
+        double ecretageAc = 0;
+        if (surplusAc > 0) {
+          final placeA = max(0.0, (capEff - soc) / etaB);
+          final entreeA = max(
+              0.0,
+              min(min(surplusAc * c.rendementChargeur, c.chargeurAcMaxW),
+                  min(maxCharge - chargeDc, placeA)));
+          soc += entreeA * etaB;
+          chargeDc += entreeA;
+          ecretageAc = surplusAc - entreeA / c.rendementChargeur;
+        }
+
         // Batterie -> charge
         final dispo = max(0.0, soc - socMinFrac * capEff);
         final sortie = min(besoinDc, min(maxDecharge, dispo * etaB));
@@ -312,8 +351,8 @@ class SimulationEngine {
         if (nonServi > 1e-6) heuresCoupure++;
 
         m.chargeWh += charge;
-        m.pvWh += pv + ecretage;
-        m.pertePvWh += perte;
+        m.pvWh += pv + ecretage + pvAcDcSide;
+        m.pertePvWh += perte + ecretageAc;
         m.nonServiWh += nonServi;
         m.reseauWh += reseau;
         m.groupeWh += genWh;
@@ -323,8 +362,8 @@ class SimulationEngine {
         m.nbPas++;
 
         tCharge += charge;
-        tPv += pv + ecretage;
-        tPerte += perte;
+        tPv += pv + ecretage + pvAcDcSide;
+        tPerte += perte + ecretageAc;
         tNonServi += nonServi;
         tReseau += reseau;
         tGroupe += genWh;

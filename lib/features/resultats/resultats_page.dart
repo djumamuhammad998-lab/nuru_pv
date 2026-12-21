@@ -10,6 +10,7 @@ import '../../core/calculs/battery_calculator.dart';
 import '../../core/calculs/mppt_inverter_calc.dart';
 import '../../core/calculs/cable_protection_calc.dart';
 import '../../core/calculs/groupe_calculator.dart';
+import '../../core/calculs/couplage_ac_calc.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/ai_service.dart';
 import '../../core/constants/calc_constants.dart';
@@ -72,6 +73,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
   CableResult? cablePv, cableBatterie, cableAc;
   ProtectionResult? protections;
   GroupeResult? resGroupe;
+  CouplageAcResult? resCouplage;
+  OnduleurChamp? _champAc;
+  String _architecture = 'Couplage DC';
+  bool _regulateurInutile = false; // couplage AC sans module en DC
 
   Map<String, dynamic>? moduleFinal;
   Map<String, dynamic>? batterieFinale;
@@ -242,6 +247,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
   double _calculerCout(String categorie, int nombre) {
     if (nombre <= 0) return 0.0;
+    if (categorie == 'Régulateurs' && _regulateurInutile) return 0.0;
     double prixUnitaire = 0.0;
     if (categorie == 'Panneaux solaires' && moduleFinal != null) {
       prixUnitaire = _safePrix(moduleFinal);
@@ -905,6 +911,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       _typeSysteme = (params['typeSysteme'] ?? 'Autonome').toString();
       _secours = (params['secours'] ?? 'Aucun').toString();
       _implantation = (params['implantation'] ?? 'Toiture').toString();
+      _architecture = (params['architecture'] ?? 'Couplage DC').toString();
 
       _longueurPv = _safeDouble(params, 'longueurPv', 7.0);
       _longueurBatterie = _safeDouble(params, 'longueurBatterie', 1.5);
@@ -1080,6 +1087,105 @@ class _ResultatsPageState extends State<ResultatsPage> {
         courantChargeurMax: _safeDouble(onduleurFinal, 'courantChargeur', 20.0),
         tensionMiniBanc: _safeDouble(onduleurFinal, 'tensionMiniRatio', 0.875),
       );
+
+      // ---------- COUPLAGE AC : répartition du champ ----------
+      resCouplage = null;
+      _champAc = null;
+      _regulateurInutile = false;
+      if (_architecture == 'Couplage AC') {
+        final champ = OnduleurChamp.fromMap(
+            params['champ'] is Map ? params['champ'] as Map : null);
+        _champAc = champ;
+        final double base = resEnergie!.totalEnergyBase;
+        final double k = base > 0 ? resEnergie!.totalEnergy / base : 1.0;
+        final double? partAc = params['partAcPct'] is num
+            ? (params['partAcPct'] as num).toDouble()
+            : null;
+        final double pMod = _safeDouble(moduleFinal, 'puissance', 100.0);
+        final double vocM = _safeDouble(moduleFinal, 'voc', 22.5);
+        final double vmpM = _safeDouble(moduleFinal, 'vmp', 18.5);
+        final double iscM = _safeDouble(moduleFinal, 'isc', 6.1);
+        final double impM = _safeDouble(moduleFinal, 'imp', iscM * 0.9);
+        final double cVoc = _safeDouble(moduleFinal, 'coefTempVoc', -0.28);
+        final double cVmp = _safeDouble(moduleFinal, 'coefTempVmp', -0.37);
+
+        final cp = CouplageAcCalculator.calculer(
+          energieTotaleWh: resEnergie!.totalEnergy,
+          energieJourWh: resEnergie!.totalEnergyDay * k,
+          energieNuitWh: resEnergie!.totalEnergyNight * k,
+          pshDefavorable: _site!.pshDefavorable,
+          performanceRatio: _pr,
+          tempMin: _site!.tempMin,
+          puissanceModuleWc: pMod,
+          vocModule: vocM,
+          vmpModule: vmpM,
+          impModule: impM,
+          iscModule: iscM,
+          coefTempVoc: cVoc,
+          coefTempVmp: cVmp,
+          champ: champ,
+          puissanceMultiW: resOnduleur!.puissanceContinueTotale,
+          courantChargeurTotalA: resOnduleur!.courantChargeurMax *
+              resOnduleur!.nombreOnduleursNecessaires,
+          tensionBus: _tensionBus,
+          puissanceMaxChargeBatterieW: resBatterie!.regimeChargeMaxAdmis *
+              resBatterie!.capaciteInstalleeWh,
+          partAcPct: partAc,
+        );
+        resCouplage = cp;
+
+        // Partie restée en couplage DC : même méthode qu'avant, mais sur
+        // le nombre de modules restants
+        PvResult? pvDc;
+        if (cp.modulesDcCible > 0) {
+          pvDc = PvCalculator.calculer(
+            energieJournaliereWh:
+                (cp.modulesDcCible - 0.5) * pMod * _site!.pshDefavorable * _pr,
+            site: _site!,
+            puissanceModuleWc: pMod,
+            vocModule: vocM,
+            vmpModule: vmpM,
+            coefTempVoc: cVoc,
+            coefTempVmp: cVmp,
+            vBus: _tensionBus,
+            vMpptMax: _safeDouble(regulateurFinal, 'vMpptMax', 100.0),
+            iscModule: iscM,
+            performanceRatio: _pr,
+          );
+        }
+        final PvResult ref = resPv!;
+        final int nbDc = pvDc?.nombreModules ?? 0;
+        final int nbTot = cp.modulesAc + nbDc;
+        resPv = PvResult(
+          puissancePvNecessaire: ref.puissancePvNecessaire,
+          puissancePvInstallee: nbTot * pMod,
+          nombreModules: nbTot,
+          modulesEnSerie: pvDc?.modulesEnSerie ?? cp.nsAc,
+          stringsEnParallele: pvDc?.stringsEnParallele ?? cp.npAc,
+          tensionVocFroid: pvDc?.tensionVocFroid ?? ref.tensionVocFroid,
+          tensionVmpChaud: pvDc?.tensionVmpChaud ?? ref.tensionVmpChaud,
+          alerteTension: pvDc?.alerteTension ?? false,
+          nombreModulesAvantArrondi: ref.nombreModulesAvantArrondi,
+          modulesSerieMax: pvDc?.modulesSerieMax ?? cp.nsMax,
+          modulesSerieMin: pvDc?.modulesSerieMin ?? cp.nsMin,
+          courantCourtCircuitChamp:
+              pvDc?.courantCourtCircuitChamp ?? cp.iscChampAc,
+        );
+
+        // Régulateurs : uniquement pour la partie DC
+        _regulateurInutile = pvDc == null;
+        resMppt = MpptInverterCalculator.calculerMppt(
+          puissanceCreePv: pvDc?.puissancePvInstallee ?? 0.0,
+          tensionBus: _tensionBus,
+          tensionVocFroidChamp:
+              pvDc == null ? 0.0 : pvDc.tensionVocFroid * pvDc.modulesEnSerie,
+          tensionMaxMppt: _safeDouble(regulateurFinal, 'vMpptMax', 150.0),
+          courantMaxMpptUnitaire:
+              _safeDouble(regulateurFinal, 'courant', 100.0),
+          tensionMiniMppt: _safeDouble(regulateurFinal, 'vMpptMin', 15.0),
+          stringsMaxParMppt: _safeInt(regulateurFinal, 'stringsMax', 10),
+        );
+      }
 
       final double courantStringPv = _safeDouble(
           moduleFinal, 'imp', _safeDouble(moduleFinal, 'isc', 6.1) * 0.9);
@@ -1849,8 +1955,68 @@ class _ResultatsPageState extends State<ResultatsPage> {
             ]),
             const SizedBox(height: 24),
 
+            // ==================== 5 bis. COUPLAGE AC ====================
+            if (resCouplage != null && _champAc != null) ...[
+              _buildInfoCard('5 bis. COUPLAGE AC (onduleur de champ)',
+                  Icons.compare_arrows, [
+                _buildDataRow('Onduleur de champ', _champAc!.nom),
+                _buildDataRow(
+                    'Part du champ sur l\'onduleur de champ',
+                    '${_f(resCouplage!.partAcPct, 0)} % '
+                        '(${resCouplage!.partAuto ? 'automatique' : 'imposée'})'),
+                _buildDataRow('Modules sur onduleur de champ (AC)',
+                    '${resCouplage!.modulesAc}  =  ${_f(resCouplage!.puissanceAcWc)} Wc'),
+                _buildDataRow('Modules en couplage DC (MPPT)',
+                    '${resPv!.nombreModules - resCouplage!.modulesAc}'),
+                _buildDataRow('Nombre d\'onduleurs de champ',
+                    '${resCouplage!.nbOnduleursChamp}'),
+                _buildDataRow('Disposition côté onduleur de champ',
+                    '${resCouplage!.nsAc} en série × ${resCouplage!.npAc} strings'),
+                _buildDataRow('Plage de modules en série admise',
+                    '${resCouplage!.nsMin} à ${resCouplage!.nsMax}',
+                    isOk: resCouplage!.tensionOk),
+                _buildDataRow('Voc d\'un string à froid',
+                    '${_f(resCouplage!.vocStringFroid)} V (max ${_f(_champAc!.vMax)} V)'),
+                _buildDataRow('Vmp d\'un string à chaud',
+                    '${_f(resCouplage!.vmpStringChaud)} V (MPPT mini ${_f(_champAc!.vMpptMin)} V)'),
+                _buildDataRow('Courant DC par entrée MPPT',
+                    '${_f(resCouplage!.courantParMppt, 1)} A (max ${_f(_champAc!.courantMaxMppt, 1)} A)',
+                    isOk: resCouplage!.courantOk),
+                _buildDataRow('Rapport DC/AC de l\'onduleur de champ',
+                    _f(resCouplage!.ratioDcAc, 2),
+                    isOk: resCouplage!.ratioDcAcOk),
+                _buildDataRow(
+                    'Onduleur de champ / onduleur-chargeur',
+                    '${_f(resCouplage!.puissanceOnduleursChampW / 1000, 1)} kW / '
+                        '${_f(resOnduleur!.puissanceContinueTotale / 1000, 1)} kW = '
+                        '${_f(resCouplage!.ratioChampSurMulti, 2)}',
+                    isOk: resCouplage!.ratioMultiOk),
+                _buildDataRow('Surplus de midi à absorber',
+                    '${_f(resCouplage!.surplusPicW / 1000, 1)} kW (absorbable : ${_f(resCouplage!.absorptionMaxW / 1000, 1)} kW)',
+                    isOk: resCouplage!.surplusOk),
+                _buildDataRow('Énergie du champ AC / jour',
+                    '${_f(resCouplage!.energieAcJourWh / 1000, 1)} kWh'),
+                _buildDataRow('Dont consommée directement le jour',
+                    '${_f(resCouplage!.energieDirecteJourWh / 1000, 1)} kWh'),
+                _buildDataRow('Énergie disponible pour charger la batterie',
+                    '${_f(resCouplage!.energieStockableWh / 1000, 1)} kWh (besoin nuit : ${_f(resCouplage!.energieNuitAStockerWh / 1000, 1)} kWh)',
+                    isOk: resCouplage!.bilanNuitOk),
+                for (final a in resCouplage!.alertes)
+                  _buildDataRow('⚠ Alerte', a),
+                _buildDataRow('Statut couplage AC',
+                    resCouplage!.tousControlesOk ? 'Cohérent' : 'À corriger',
+                    isOk: resCouplage!.tousControlesOk, isBold: true),
+                _buildDataRow('Prix de l\'onduleur de champ',
+                    'Non chiffré (hors catalogue)'),
+              ]),
+              const SizedBox(height: 24),
+            ],
+
             // ==================== 6. RÉGULATEUR MPPT ====================
             _buildInfoCard('6. RÉGULATEUR MPPT', Icons.electrical_services, [
+              if (_regulateurInutile)
+                _buildDataRow('Remarque',
+                    'Aucun module en couplage DC : régulateur non nécessaire'),
               _buildDataRow('Courant de sortie requis I_out ≥ 1,1 × P_pv / V',
                   '${_f(resMppt!.courantMpptRecommande, 1)} A'),
               _buildDataRow('Régulateur retenu',
@@ -2281,10 +2447,18 @@ class _ResultatsPageState extends State<ResultatsPage> {
     final double groupeW = (resGroupe != null && resGroupe!.applicable)
         ? resGroupe!.puissanceConseilleeGen * 1000
         : resOnduleur!.puissanceContinueTotale;
+    final cp = resCouplage;
+    final double pvAcWc = cp?.puissanceAcWc ?? 0.0;
     return SimConfig(
       mode: mode,
       technoBatterie: _techno,
-      puissancePvWc: resPv!.puissancePvInstallee,
+      puissancePvWc: resPv!.puissancePvInstallee - pvAcWc,
+      puissancePvAcWc: pvAcWc,
+      puissanceOnduleurChampW: cp?.puissanceOnduleursChampW ?? 0.0,
+      rendementOnduleurChamp: _champAc?.rendement ?? 0.98,
+      chargeurAcMaxW: resOnduleur!.courantChargeurMax *
+          resOnduleur!.nombreOnduleursNecessaires *
+          _tensionBus,
       capaciteBatterieWh: resBatterie!.capaciteInstalleeWh,
       tensionBus: _tensionBus,
       puissanceOnduleurW: resOnduleur!.puissanceContinueTotale,
