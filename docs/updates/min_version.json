@@ -1,5 +1,5 @@
 {
-  "minBuild": 20,
+  "minBuild": 21,
   "message": "Une mise à jour obligatoire est disponible. Installez-la pour continuer.",
   "apkUrl": "https://github.com/djumamuhammad998-lab/nuru_pv/releases/latest/download/app-release.apk"
 }

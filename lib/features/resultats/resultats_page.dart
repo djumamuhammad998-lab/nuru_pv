@@ -81,7 +81,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
       _regulateurInutile ? 0 : (resMppt?.nombreMpptNecessaires ?? 0);
   double get _puissanceDcWc =>
       (resPv?.puissancePvInstallee ?? 0) - (resCouplage?.puissanceAcWc ?? 0);
- // couplage AC sans module en DC
+  // couplage AC sans module en DC
 
   Map<String, dynamic>? moduleFinal;
   Map<String, dynamic>? batterieFinale;
@@ -224,23 +224,19 @@ class _ResultatsPageState extends State<ResultatsPage> {
         _site!.tempMax > _site!.tempMin;
   }
 
+  /// OK seulement si TOUS les contrôles passent et sans alerte critique.
   bool _statutGlobalOk() {
-    if (resEnergie == null || resPv == null || resBatterie == null) {
-      return false;
-    }
-    if (resMppt == null || resOnduleur == null) return false;
-    return _chargesValides() &&
-        _siteValide() &&
-        _moduleValide() &&
-        _batterieCompatibleBus() &&
-        _tauxCouverture >= 100 &&
-        resOnduleur!.surchargeOk &&
-        resOnduleur!.tensionOk &&
-        !resPv!.alerteTension &&
-        (batterieFinale?['technologie'] ?? '').toString().toLowerCase() ==
-            _techno.toLowerCase() &&
-        (_regulateurInutile || resMppt!.tensionEntreeOk) &&
-        (resCouplage?.tousControlesOk ?? true);
+    final controles = _controlesPourPdf();
+    return controles.isNotEmpty &&
+        controles.every((c) => c.ok) &&
+        !_optimisations.any((o) => o.niveau == 'critical');
+  }
+
+  String _libelleStatut() {
+    if (!_statutGlobalOk()) return 'À CORRIGER';
+    return _optimisations.any((o) => o.niveau == 'warning')
+        ? 'OK AVEC RÉSERVES'
+        : 'OK';
   }
 
   bool _prixCatalogueDisponible() {
@@ -471,8 +467,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
         (resCouplage != null && !_regulateurInutile ? resCouplage!.npAc : 0);
     final int modules = resPv!.nombreModules;
     final int nbMppt = _nbReg;
-    final int nbSectionneurs =
-        _nbReg + (resCouplage?.nbOnduleursChamp ?? 0);
+    final int nbSectionneurs = _nbReg + (resCouplage?.nbOnduleursChamp ?? 0);
     final int nbOnd = resOnduleur!.nombreOnduleursNecessaires;
     final int unites = resBatterie!.totalUnites;
     final int branches = resBatterie!.branchesEnParallele;
@@ -480,7 +475,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
         _typeSysteme == 'Hybride' && _secours.contains('Réseau');
 
     final double metresPv = 2 * _longueurPv * strings;
-    final double metresBat = 2 * _longueurBatterie * nbOnd;
+    final double metresBat =
+        2 * _longueurBatterie * nbOnd * cableBatterie!.nbConducteursParallele;
 
     return [
       _besoin('Fusibles DC', ['fusible'],
@@ -494,12 +490,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
       _besoin('Parafoudres', ['parafoudre'], 2, 'u',
           note: 'Un côté DC (type 2) et un côté AC (type 2)'),
       _besoin('Interrupteurs-sectionneurs DC', ['sectionneur', 'interrupteur'],
-          nbSectionneurs.toDouble(), 'u', note: '≥ ${(resPv!.tensionVocFroid * resPv!.modulesEnSerie).toStringAsFixed(0)} V DC'),
+          nbSectionneurs.toDouble(), 'u',
+          note:
+              '≥ ${(resPv!.tensionVocFroid * resPv!.modulesEnSerie).toStringAsFixed(0)} V DC'),
       _besoin('Câbles solaires DC (côté PV)', ['câble', 'cable'], metresPv, 'm',
           note:
-              'Section ${cablePv!.sectionRecommandeeMm2} mm² · aller-retour × $strings string(s)'),
+              'Section ${cablePv!.libelleSection} · aller-retour × $strings string(s)'),
       _besoin('Câbles batterie ↔ onduleur', ['câble', 'cable'], metresBat, 'm',
-          note: 'Section ${cableBatterie!.sectionRecommandeeMm2} mm²'),
+          note: 'Section ${cableBatterie!.libelleSection} par onduleur'),
       _besoin(
           'Connecteurs MC4 (paires)', ['mc4'], (strings * 2).toDouble(), 'u',
           note: '2 paires par string (entrée/sortie du champ)'),
@@ -554,7 +552,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
       _calculerSousTotalEquipements() * 0.15;
 
   List<Map<String, dynamic>> _calculerTableauIntermediaire() {
-    if (resPv == null || regulateurFinal == null || _regulateurInutile) return [];
+    if (resPv == null || regulateurFinal == null || _regulateurInutile)
+      return [];
 
     final List<Map<String, dynamic>> tableau = [];
     final double vMpptMax = _safeDouble(regulateurFinal, 'vMpptMax', 150.0);
@@ -605,10 +604,25 @@ class _ResultatsPageState extends State<ResultatsPage> {
     return continu > pourDemarrage ? continu : pourDemarrage;
   }
 
+  /// Sortie AC triphasée : onduleur déclaré triphasé dans le catalogue, ou
+  /// couplage AC avec un onduleur de champ triphasé (le bus AC l'est alors).
+  bool get _acTriphase =>
+      onduleurFinal?['triphase'] == true ||
+      (_architecture == 'Couplage AC' && (_champAc?.triphase ?? false));
+
+  /// Puissance apparente que peuvent fournir les onduleurs (S = P / cosφ),
+  /// SANS marge : la marge de 25 % est appliquée une seule fois, sur le
+  /// disjoncteur.
+  double _puissanceApparenteAcVA() {
+    if (resOnduleur == null) return 0.0;
+    return resOnduleur!.puissanceContinueTotale / 0.8;
+  }
+
+  /// Courant AC par phase (triphasé : S / (3 × 230) ; monophasé : S / 230)
   double _courantAcSortie() {
     if (resOnduleur == null) return 0.0;
-    // puissanceOnduleurRequise est déjà en VA (P / cosφ) : I = S / U
-    return resOnduleur!.puissanceOnduleurRequise / 230.0;
+    final double s = _puissanceApparenteAcVA();
+    return _acTriphase ? s / (3 * 230.0) : s / 230.0;
   }
 
   // ============================================================
@@ -750,25 +764,37 @@ class _ResultatsPageState extends State<ResultatsPage> {
       ));
     }
 
-    if (cablePv!.chuteTensionPourcent > 1.5) {
+    if (!cablePv!.chuteTensionOk) {
       _optimisations.add(Optimisation(
         titre: 'Chute de tension DC trop élevée',
         description:
-            'La chute de tension PV est de ${cablePv!.chuteTensionPourcent.toStringAsFixed(2)}% (> 1,5%).',
+            'La chute de tension PV reste de ${cablePv!.chuteTensionPourcent.toStringAsFixed(2)}% '
+            'même avec la section maximale (${cablePv!.libelleSection}).',
         niveau: 'warning',
         actionRecommandee:
-            'Augmentez la section du câble PV (${cablePv!.sectionRecommandeeMm2} mm² → ${cablePv!.sectionMinimaleCalculeeMm2.toStringAsFixed(1)} mm²).',
+            'Réduisez la longueur du câble PV ou augmentez la tension du string (plus de modules en série).',
       ));
     }
 
-    if (cableBatterie!.chuteTensionPourcent > 1.0) {
+    if (!cableBatterie!.chuteTensionOk) {
       _optimisations.add(Optimisation(
         titre: 'Chute de tension batterie trop élevée',
         description:
-            'La chute de tension batterie est de ${cableBatterie!.chuteTensionPourcent.toStringAsFixed(2)}% (> 1%).',
+            'La chute de tension batterie reste de ${cableBatterie!.chuteTensionPourcent.toStringAsFixed(2)}% '
+            'même avec ${cableBatterie!.libelleSection}.',
         niveau: 'warning',
         actionRecommandee:
-            'Augmentez la section du câble batterie (${cableBatterie!.sectionRecommandeeMm2} mm²).',
+            'Rapprochez la batterie de l\'onduleur ou passez à une tension de bus plus élevée (48 V).',
+      ));
+    } else if (cableBatterie!.nbConducteursParallele > 1) {
+      _optimisations.add(Optimisation(
+        titre: 'Câbles batterie en parallèle',
+        description:
+            'Le courant de ${resOnduleur!.courantDcMaxParOnduleur.toStringAsFixed(0)} A par onduleur impose '
+            '${cableBatterie!.libelleSection} (par onduleur).',
+        niveau: 'info',
+        actionRecommandee:
+            'Une tension de bus plus élevée (48 V) réduirait fortement le courant et la section des câbles.',
       ));
     }
 
@@ -802,14 +828,16 @@ class _ResultatsPageState extends State<ResultatsPage> {
         titre: 'Limite technique : Nombre élevé de régulateurs MPPT',
         description:
             'Le courant total requis est de ${resMppt!.courantMpptRecommande.toStringAsFixed(0)} A. '
-            'Même en limitant la capacité unitaire à 200 A (standard industriel), il faut '
-            '${resMppt!.nombreMpptNecessaires} régulateurs en parallèle.',
+            'Avec des régulateurs de ${resMppt!.courantMaxMppt.toStringAsFixed(0)} A et '
+            '${resMppt!.stringsMaxParMppt} strings maximum chacun, il faut '
+            '${resMppt!.nombreMpptNecessaires} régulateurs en parallèle (critère : ${resMppt!.critereLimitant}).',
         niveau: 'warning',
-        actionRecommandee:
-            'Au-delà de 4 régulateurs en parallèle, le câblage devient complexe et coûteux. '
-            'Pour une puissance de ${resPv!.puissancePvInstallee.toStringAsFixed(0)} Wc, '
-            'il est fortement recommandé de passer à une architecture avec onduleur réseau (Grid-Tie) '
-            'ou d\'augmenter la tension du bus (ex: 96V ou 120V).',
+        actionRecommandee: resCouplage != null
+            ? 'Couplage AC déjà actif : augmentez la part du champ sur l\'onduleur de champ ou prenez un régulateur plus puissant.'
+            : 'Au-delà de 4 régulateurs en parallèle, le câblage devient complexe et coûteux. '
+                'Pour une puissance de ${resPv!.puissancePvInstallee.toStringAsFixed(0)} Wc, '
+                'il est fortement recommandé de passer à une architecture avec onduleur réseau (Grid-Tie) '
+                'ou d\'augmenter la tension du bus (ex: 96V ou 120V).',
       ));
     }
 
@@ -822,13 +850,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
       _optimisations.add(Optimisation(
         titre: 'Architecture inadaptée pour cette puissance',
         description:
-            'Avec ${resPv!.puissancePvInstallee.toStringAsFixed(0)} Wc, un bus de ${_tensionBus.toStringAsFixed(0)} V '
+            'Avec ${_puissanceDcWc.toStringAsFixed(0)} Wc en couplage DC, un bus de ${_tensionBus.toStringAsFixed(0)} V '
             'implique des courants de plusieurs milliers d\'Ampères. Les pertes par effet Joule '
             'et le coût des câbles deviennent prohibitifs.',
         niveau: 'critical',
-        actionRecommandee:
-            'Pour les installations > 30 kWc, utilisez des onduleurs Grid-Tie (comme le Fronius Eco 27kW) '
-            'qui intègrent leurs propres MPPT et injectent directement en AC sans passer par un bus DC basse tension.',
+        actionRecommandee: resCouplage != null
+            ? 'Augmentez la part du champ sur l\'onduleur de champ (ou ajoutez-en un).'
+            : 'Pour les installations > 30 kWc, utilisez des onduleurs Grid-Tie (comme le Fronius Eco 27kW) '
+                'qui intègrent leurs propres MPPT et injectent directement en AC sans passer par un bus DC basse tension.',
       ));
     }
 
@@ -1096,6 +1125,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
         courantMaxMpptUnitaire: _safeDouble(regulateurFinal, 'courant', 100.0),
         tensionMiniMppt: _safeDouble(regulateurFinal, 'vMpptMin', 15.0),
         stringsMaxParMppt: _safeInt(regulateurFinal, 'stringsMax', 10),
+        stringsEnParallele: resPv!.stringsEnParallele,
       );
 
       resOnduleur = MpptInverterCalculator.calculerOnduleur(
@@ -1135,28 +1165,28 @@ class _ResultatsPageState extends State<ResultatsPage> {
         final double cVmp = _safeDouble(moduleFinal, 'coefTempVmp', -0.37);
 
         CouplageAcResult calc() => CouplageAcCalculator.calculer(
-          energieTotaleWh: resEnergie!.totalEnergy,
-          energieJourWh: resEnergie!.totalEnergyDay * k,
-          energieNuitWh: resEnergie!.totalEnergyNight * k,
-          pshDefavorable: _site!.pshDefavorable,
-          performanceRatio: _pr,
-          tempMin: _site!.tempMin,
-          puissanceModuleWc: pMod,
-          vocModule: vocM,
-          vmpModule: vmpM,
-          impModule: impM,
-          iscModule: iscM,
-          coefTempVoc: cVoc,
-          coefTempVmp: cVmp,
-          champ: champ,
-          puissanceMultiW: resOnduleur!.puissanceContinueTotale,
-          courantChargeurTotalA: resOnduleur!.courantChargeurMax *
-              resOnduleur!.nombreOnduleursNecessaires,
-          tensionBus: _tensionBus,
-          puissanceMaxChargeBatterieW: resBatterie!.regimeChargeMaxAdmis *
-              resBatterie!.capaciteInstalleeWh,
-          partAcPct: partAc,
-        );
+              energieTotaleWh: resEnergie!.totalEnergy,
+              energieJourWh: resEnergie!.totalEnergyDay * k,
+              energieNuitWh: resEnergie!.totalEnergyNight * k,
+              pshDefavorable: _site!.pshDefavorable,
+              performanceRatio: _pr,
+              tempMin: _site!.tempMin,
+              puissanceModuleWc: pMod,
+              vocModule: vocM,
+              vmpModule: vmpM,
+              impModule: impM,
+              iscModule: iscM,
+              coefTempVoc: cVoc,
+              coefTempVmp: cVmp,
+              champ: champ,
+              puissanceMultiW: resOnduleur!.puissanceContinueTotale,
+              courantChargeurTotalA: resOnduleur!.courantChargeurMax *
+                  resOnduleur!.nombreOnduleursNecessaires,
+              tensionBus: _tensionBus,
+              puissanceMaxChargeBatterieW: resBatterie!.regimeChargeMaxAdmis *
+                  resBatterie!.capaciteInstalleeWh,
+              partAcPct: partAc,
+            );
         // La part AC ne charge la batterie qu'à travers le chargeur :
         // on recalcule la batterie avec ce courant plafonné.
         final double chargeurW = resOnduleur!.courantChargeurMax *
@@ -1229,16 +1259,29 @@ class _ResultatsPageState extends State<ResultatsPage> {
               _safeDouble(regulateurFinal, 'courant', 100.0),
           tensionMiniMppt: _safeDouble(regulateurFinal, 'vMpptMin', 15.0),
           stringsMaxParMppt: _safeInt(regulateurFinal, 'stringsMax', 10),
+          stringsEnParallele: pvDc?.stringsEnParallele ?? 0,
         );
       }
 
-      final double courantStringPv = _safeDouble(
-          moduleFinal, 'imp', _safeDouble(moduleFinal, 'isc', 6.1) * 0.9);
+      final double iscModule = _safeDouble(moduleFinal, 'isc', 6.1);
+      final double courantStringPv =
+          _safeDouble(moduleFinal, 'imp', iscModule * 0.9);
       final double tensionStringVmp =
           resPv!.tensionVmpChaud * resPv!.modulesEnSerie;
-      // Câble et fusible batterie : onduleur à pleine puissance
+      // Câble et fusible batterie : un onduleur à pleine puissance
       final double courantDcBatterie = resOnduleur!.courantDcMaxParOnduleur;
 
+      // Protections d'abord : chaque câble doit supporter le calibre de sa
+      // protection (courant admissible), en plus de la chute de tension.
+      protections = CableProtectionCalculator.calculerProtections(
+        courantNominalPv: resPv!.courantCourtCircuitChamp,
+        courantNominalBatterie: courantDcBatterie,
+        puissanceOnduleurVa: _puissanceApparenteAcVA(),
+        tensionAc: 230.0,
+        estTriphase: _acTriphase,
+      );
+
+      // String PV : 1,25 × Isc d'un module (courant d'un seul string)
       cablePv = CableProtectionCalculator.calculerCable(
         longueurMetres: _longueurPv,
         courantAmperes: courantStringPv,
@@ -1247,8 +1290,10 @@ class _ResultatsPageState extends State<ResultatsPage> {
         estTriphase: false,
         chuteMaxPourcent: constantes.chuteMaxDc,
         sectionChoisieMm2: 4.0,
+        calibreProtectionA: iscModule * 1.25,
       );
 
+      // Batterie ↔ un onduleur : calibre du fusible de CE circuit
       cableBatterie = CableProtectionCalculator.calculerCable(
         longueurMetres: _longueurBatterie,
         courantAmperes: courantDcBatterie,
@@ -1257,23 +1302,20 @@ class _ResultatsPageState extends State<ResultatsPage> {
         estTriphase: false,
         chuteMaxPourcent: 1.0,
         sectionChoisieMm2: 10.0,
+        calibreProtectionA: CableProtectionCalculator.calibreNormalise(
+            courantDcBatterie * 1.25),
+        autoriserParalleles: true,
       );
 
       cableAc = CableProtectionCalculator.calculerCable(
         longueurMetres: _longueurAc,
         courantAmperes: _courantAcSortie(),
-        tensionVolts: 230.0,
+        tensionVolts: _acTriphase ? 400.0 : 230.0,
         estDc: false,
-        estTriphase: false,
+        estTriphase: _acTriphase,
         chuteMaxPourcent: constantes.chuteMaxAc,
         sectionChoisieMm2: 2.5,
-      );
-
-      protections = CableProtectionCalculator.calculerProtections(
-        courantNominalPv: resPv!.courantCourtCircuitChamp,
-        courantNominalBatterie: courantDcBatterie,
-        puissanceOnduleurVa: resOnduleur!.puissanceOnduleurRecommande,
-        tensionAc: 230.0,
+        calibreProtectionA: protections!.calibreDisjoncteurAc,
       );
 
       _productionJournaliere =
@@ -1292,7 +1334,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
         typeSysteme: _typeSysteme,
         secours: _secours,
         puissanceSimultaneeW: resEnergie!.totalInstalledPower * _sim,
-        surchargeDemarrageW: resEnergie!.maxStartSurge,
+        surchargeDemarrageW: resEnergie!.powerForInverter,
         tensionBus: _tensionBus,
         capaciteBatterieAh: resBatterie!.capaciteInstalleeAh,
         technoBatterie: _techno,
@@ -1443,7 +1485,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
           sinon: 'ERREUR'),
       c('Configuration série réalisable avec le régulateur',
           !resPv!.alerteTension),
-      c('Courant PV par régulateur ≤ I PV max',
+      c(
+          'Courant PV par régulateur ≤ I PV max',
           _regulateurInutile ||
               resMppt!.courantParMppt <= resMppt!.courantMaxMppt),
       c('Unité de batterie compatible avec la tension du bus',
@@ -1464,6 +1507,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
       c('Onduleur : puissance continue et pointe de démarrage',
           resOnduleur!.surchargeOk),
       c('Tension de l\'onduleur = tension du bus', resOnduleur!.tensionOk),
+      c('Tension Voc à l\'entrée du régulateur',
+          _regulateurInutile || resMppt!.tensionEntreeOk),
       c('Production PV ≥ besoin (couverture ≥ 100 %)', _tauxCouverture >= 100),
       c('Tension du bus dans la plage 12/24/48 V', busOk, sinon: 'ERREUR'),
       if (resCouplage != null)
@@ -1483,13 +1528,28 @@ class _ResultatsPageState extends State<ResultatsPage> {
       ['Modules en AC', '${cp.modulesAc} = ${_f(cp.puissanceAcWc)} Wc'],
       ['Modules en DC (régulateurs)', '${resPv!.nombreModules - cp.modulesAc}'],
       ['Disposition AC', '${cp.nsAc} en série × ${cp.npAc} strings'],
-      ['Voc d\'un string à froid', '${_f(cp.vocStringFroid)} V (max ${_f(ch.vMax)} V)'],
-      ['Vmp d\'un string à chaud', '${_f(cp.vmpStringChaud)} V (mini ${_f(ch.vMpptMin)} V)'],
-      ['Courant DC par entrée MPPT', '${_f(cp.courantParMppt, 1)} A (max ${_f(ch.courantMaxMppt, 1)} A)'],
+      [
+        'Voc d\'un string à froid',
+        '${_f(cp.vocStringFroid)} V (max ${_f(ch.vMax)} V)'
+      ],
+      [
+        'Vmp d\'un string à chaud',
+        '${_f(cp.vmpStringChaud)} V (mini ${_f(ch.vMpptMin)} V)'
+      ],
+      [
+        'Courant DC par entrée MPPT',
+        '${_f(cp.courantParMppt, 1)} A (max ${_f(ch.courantMaxMppt, 1)} A)'
+      ],
       ['Rapport DC/AC', _f(cp.ratioDcAc, 2)],
       ['Onduleur de champ / onduleur-chargeur', _f(cp.ratioChampSurMulti, 2)],
-      ['Surplus de midi / absorbable', '${_f(cp.surplusPicW / 1000, 1)} / ${_f(cp.absorptionMaxW / 1000, 1)} kW'],
-      ['Énergie stockable / besoin de nuit', '${_f(cp.energieStockableWh / 1000, 1)} / ${_f(cp.energieNuitAStockerWh / 1000, 1)} kWh'],
+      [
+        'Surplus de midi / absorbable',
+        '${_f(cp.surplusPicW / 1000, 1)} / ${_f(cp.absorptionMaxW / 1000, 1)} kW'
+      ],
+      [
+        'Énergie stockable / besoin de nuit',
+        '${_f(cp.energieStockableWh / 1000, 1)} / ${_f(cp.energieNuitAStockerWh / 1000, 1)} kWh'
+      ],
       ['Statut couplage AC', cp.tousControlesOk ? 'Cohérent' : 'À corriger'],
     ];
   }
@@ -1501,17 +1561,16 @@ class _ResultatsPageState extends State<ResultatsPage> {
     if (resMppt != null && _nbReg > 4) {
       alerteReg =
           'Le courant total requis est de ${resMppt!.courantMpptRecommande.toStringAsFixed(0)} A. '
-          'Même en limitant la capacité unitaire à 200 A, il faut ${resMppt!.nombreMpptNecessaires} régulateurs. '
-          'Au-delà de 4, le câblage devient complexe. Envisagez un onduleur Grid-Tie.';
+          'Avec des régulateurs de ${resMppt!.courantMaxMppt.toStringAsFixed(0)} A, il faut ${resMppt!.nombreMpptNecessaires} régulateurs. '
+          'Au-delà de 4, le câblage devient complexe. '
+          '${resCouplage != null ? 'Augmentez la part AC du champ.' : 'Envisagez un onduleur Grid-Tie.'}';
     }
 
     String? alerteTension;
-    if (resPv != null &&
-        _puissanceDcWc > 30000 &&
-        _tensionBus <= 48.0) {
+    if (resPv != null && _puissanceDcWc > 30000 && _tensionBus <= 48.0) {
       alerteTension =
-          'Avec ${resPv!.puissancePvInstallee.toStringAsFixed(0)} Wc en ${_tensionBus.toStringAsFixed(0)} V, les courants sont extrêmes. '
-          'Utilisez un onduleur Grid-Tie (ex: Fronius) pour éviter les pertes Joule.';
+          'Avec ${_puissanceDcWc.toStringAsFixed(0)} Wc en DC sous ${_tensionBus.toStringAsFixed(0)} V, les courants sont extrêmes. '
+          '${resCouplage != null ? 'Augmentez la part AC du champ.' : 'Utilisez un onduleur Grid-Tie (ex: Fronius).'}';
     }
 
     final evals = _evaluationsOnduleurs();
@@ -1522,6 +1581,12 @@ class _ResultatsPageState extends State<ResultatsPage> {
     final double puissancePv = resPv?.puissancePvInstallee ?? 0;
 
     return RapportData(
+      clientNom: (params['clientNom'] ?? '').toString(),
+      clientContact: (params['clientContact'] ?? '').toString(),
+      installateurNom: (params['installateurNom'] ?? '').toString(),
+      installateurContact: (params['installateurContact'] ?? '').toString(),
+      cableBatterieLibelle: cableBatterie?.libelleSection ?? '',
+      acTriphase: _acTriphase,
       nomProjet: (params['nomProjet'] ?? 'Mon Projet').toString(),
       ville: _site?.nom ?? 'Inconnu',
       typeSysteme: _typeSysteme,
@@ -1629,8 +1694,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
           _calculerCout('Panneaux solaires', resPv?.nombreModules ?? 0),
       budgetBatteries:
           _calculerCout('Batteries', resBatterie?.totalUnites ?? 0),
-      budgetRegulateurs:
-          _calculerCout('Régulateurs', _nbReg),
+      budgetRegulateurs: _calculerCout('Régulateurs', _nbReg),
       budgetOnduleurs: _calculerCout(
           'Onduleurs', resOnduleur?.nombreOnduleursNecessaires ?? 0),
       budgetSousTotal: _calculerSousTotalEquipements(),
@@ -1768,8 +1832,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
             // ==================== SYNTHÈSE ====================
             _buildInfoCard(
                 'SYNTHÈSE — NOMENCLATURE DE LA CENTRALE', Icons.dashboard, [
-              _buildDataRow('Statut global des contrôles',
-                  _statutGlobalOk() ? 'OK' : 'VOIR ALERTES',
+              _buildDataRow('Statut global des contrôles', _libelleStatut(),
                   isOk: _statutGlobalOk(), isBold: true),
               _buildDataRow('Type de système', _typeSysteme),
               _buildDataRow('Source de secours', _secours),
@@ -1796,7 +1859,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
                 'assets/images/onduleur.jpg',
               ),
               _buildDataRow('Câbles',
-                  'PV: ${cablePv!.sectionRecommandeeMm2} mm² · Bat: ${cableBatterie!.sectionRecommandeeMm2} mm² · AC: ${cableAc!.sectionRecommandeeMm2} mm²'),
+                  'PV: ${cablePv!.libelleSection} · Bat: ${cableBatterie!.libelleSection} · AC: ${cableAc!.libelleSection}'),
               _buildDataRow('Protections',
                   'Fusible DC: ${_f(protections!.calibreFusibleDc)} A · Disj AC: ${_f(protections!.calibreDisjoncteurAc)} A'),
               _buildDataRow('Puissance PV installée',
@@ -1821,8 +1884,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
             _buildInfoCard('CONTRÔLES DE COHÉRENCE', Icons.verified_user, [
               ...controles
                   .map((c) => _buildDataRow(c.libelle, c.etat, isOk: c.ok)),
-              _buildDataRow(
-                  'STATUT GLOBAL', _statutGlobalOk() ? 'OK' : 'VOIR ALERTES',
+              _buildDataRow('STATUT GLOBAL', _libelleStatut(),
                   isOk: _statutGlobalOk(), isBold: true),
             ]),
             const SizedBox(height: 24),
@@ -2082,7 +2144,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
                 _buildDataRow('Statut couplage AC',
                     resCouplage!.tousControlesOk ? 'Cohérent' : 'À corriger',
                     isOk: resCouplage!.tousControlesOk, isBold: true),
-                _buildDataRow('Prix de l\'onduleur de champ',
+                _buildDataRow(
+                    'Prix de l\'onduleur de champ',
                     _coutOnduleurChamp() > 0
                         ? '${_f(_coutOnduleurChamp())} \$'
                         : 'Prix non renseigné'),
@@ -2109,8 +2172,13 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   '${_f(resMppt!.tensionMiniMppt)} V'),
               _buildDataRow('Strings en parallèle max par régulateur',
                   '${resMppt!.stringsMaxParMppt}'),
+              _buildDataRow('Régulateurs selon le courant de sortie',
+                  '${resMppt!.nbParCourant}'),
               _buildDataRow(
-                  'Nombre de régulateurs nécessaires (max 200 A chacun)',
+                  'Régulateurs selon les strings (${resMppt!.stringsMaxParMppt} max chacun)',
+                  '${resMppt!.nbParStrings}'),
+              _buildDataRow(
+                  'Nombre de régulateurs nécessaires (critère : ${resMppt!.critereLimitant})',
                   '$_nbReg'),
             ]),
             const SizedBox(height: 24),
@@ -2149,17 +2217,23 @@ class _ResultatsPageState extends State<ResultatsPage> {
               _buildDataRow(
                   'Section batterie ↔ onduleur — critère chute de tension',
                   '${_f(cableBatterie!.sectionMinimaleCalculeeMm2, 2)} mm²'),
-              _buildDataRow('Section batterie ↔ onduleur retenue',
-                  '${cableBatterie!.sectionRecommandeeMm2} mm²'),
+              _buildDataRow(
+                  'Section batterie ↔ onduleur — critère courant admissible (≥ fusible)',
+                  '${_f(cableBatterie!.sectionCourantMm2, 1)} mm² par conducteur'),
+              _buildDataRow(
+                  'Section batterie ↔ onduleur retenue (par onduleur)',
+                  cableBatterie!.libelleSection),
               _buildDataRow('Chute de tension batterie (limite 1 %)',
                   '${_f(cableBatterie!.chuteTensionPourcent, 2)} %'),
               _buildDataRow('Courant de calcul d\'un string I_b = 1,25 × Isc',
-                  '${_f(resPv!.courantCourtCircuitChamp * 1.25, 2)} A'),
+                  '${_f(_safeDouble(moduleFinal, 'isc', 0) * 1.25, 2)} A'),
               _buildDataRow(
                   'Section string — critère chute de tension (courant de service Imp)',
                   '${_f(cablePv!.sectionMinimaleCalculeeMm2, 2)} mm²'),
+              _buildDataRow('Section string — critère courant admissible',
+                  '${_f(cablePv!.sectionCourantMm2, 1)} mm²'),
               _buildDataRow('Section string retenue (câble solaire H1Z2Z2-K)',
-                  '${cablePv!.sectionRecommandeeMm2} mm²'),
+                  cablePv!.libelleSection),
               _buildDataRow('Chute de tension PV (limite 1,5 %)',
                   '${_f(cablePv!.chuteTensionPourcent, 2)} %'),
               _buildDataRow(
@@ -2170,14 +2244,19 @@ class _ResultatsPageState extends State<ResultatsPage> {
               _buildDataRow(
                   'Tension nominale du sectionneur DC (≥ Ns × Voc froid)',
                   '${_f(resPv!.tensionVocFroid * resPv!.modulesEnSerie)} V DC'),
-              _buildDataRow('Courant AC de sortie I = P / (U × cosφ)',
+              _buildDataRow(
+                  _acTriphase
+                      ? 'Courant AC par phase (triphasé) I = S / (3 × 230)'
+                      : 'Courant AC de sortie I = S / 230',
                   '${_f(_courantAcSortie(), 2)} A'),
               _buildDataRow('Disjoncteur AC (≥ 1,25 × I)',
                   '${_f(protections!.calibreDisjoncteurAc)} A'),
               _buildDataRow('Section AC — critère chute de tension',
                   '${_f(cableAc!.sectionMinimaleCalculeeMm2, 2)} mm²'),
-              _buildDataRow('Section AC retenue',
-                  '${cableAc!.sectionRecommandeeMm2} mm²'),
+              _buildDataRow(
+                  'Section AC — critère courant admissible (≥ disjoncteur)',
+                  '${_f(cableAc!.sectionCourantMm2, 1)} mm²'),
+              _buildDataRow('Section AC retenue', cableAc!.libelleSection),
               _buildDataRow('Chute de tension AC',
                   '${_f(cableAc!.chuteTensionPourcent, 2)} %'),
               _buildDataRow('Parafoudres et terre (Guide §9.3)',
@@ -2251,11 +2330,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
               _buildInfoCard(
                   '10 bis. RACCORDEMENT RÉSEAU (hybride)', Icons.grid_3x3, [
                 _buildDataRow(
-                    'Type de raccordement', 'Monophasé 230 V / 50 Hz'),
+                    'Type de raccordement',
+                    _acTriphase
+                        ? 'Triphasé 400 V / 50 Hz'
+                        : 'Monophasé 230 V / 50 Hz'),
                 _buildDataRow('Puissance de raccordement recommandée',
                     '${_f(resEnergie!.totalInstalledPower / 1000 * 1.2, 2)} kVA'),
                 _buildDataRow('Disjoncteur de branchement (≥ 1,25 × P / U)',
-                    '${_f(resEnergie!.totalInstalledPower / 230 * 1.25)} A'),
+                    '${_f(resEnergie!.totalInstalledPower / (_acTriphase ? 690 : 230) * 1.25)} A'),
                 _buildDataRow('Compteur de production / injection',
                     'Compteur bidirectionnel (si injection autorisée)'),
                 _buildDataRow('Protection de découplage (anti-îlotage)',
@@ -2278,8 +2360,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
                 _buildDataRow('Onduleurs',
                     '${_f(_calculerCout('Onduleurs', resOnduleur!.nombreOnduleursNecessaires))} \$'),
                 if (resCouplage != null)
-                  _buildDataRow('Onduleur de champ',
-                      '${_f(_coutOnduleurChamp())} \$'),
+                  _buildDataRow(
+                      'Onduleur de champ', '${_f(_coutOnduleurChamp())} \$'),
                 _buildDataRow('Sous-total équipements',
                     '${_f(_calculerSousTotalEquipements())} \$',
                     isBold: true),
@@ -2488,9 +2570,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
 
   ModeSysteme _modeSimulationInitial() {
     if (_typeSysteme != 'Hybride') return ModeSysteme.autonome;
-    if (_secours == 'Groupe' || _secours == 'Réseau + groupe') {
-      return ModeSysteme.hybrideGroupe;
-    }
+    if (_secours == 'Réseau + groupe') return ModeSysteme.hybrideReseauGroupe;
+    if (_secours == 'Groupe') return ModeSysteme.hybrideGroupe;
     if (_secours == 'Réseau') return ModeSysteme.hybrideReseau;
     return ModeSysteme.autonome;
   }
@@ -2503,6 +2584,8 @@ class _ResultatsPageState extends State<ResultatsPage> {
         return 'Hybride + reseau';
       case ModeSysteme.hybrideGroupe:
         return 'Hybride + groupe';
+      case ModeSysteme.hybrideReseauGroupe:
+        return 'Hybride + reseau + groupe';
     }
   }
 
@@ -2515,47 +2598,109 @@ class _ResultatsPageState extends State<ResultatsPage> {
     return pshMoyen > 0 ? (pshCrit / pshMoyen).clamp(0.3, 1.0).toDouble() : 0.8;
   }
 
+  /// Couplage AC : part du champ raccordée à un onduleur réseau, avec
+  /// l'onduleur choisi dans le catalogue (catégorie « Onduleurs réseau »).
+  Map<String, dynamic> _couplageAc() {
+    final double total = resPv?.puissancePvInstallee ?? 0.0;
+    final Map<String, dynamic> aucun = {
+      'pvDcWc': total,
+      'pvAcWc': 0.0,
+      'champW': 0.0,
+      'rendement': 0.98,
+      'entree': false,
+    };
+    if (resPv == null) return aucun;
+
+    final params = _safeReadMap('parametres') ?? {};
+    double part = _safeDouble(params, 'partPvAc', 0); // ← clé à adapter
+    if (part > 1) part /= 100;
+    part = part.clamp(0.0, 1.0).toDouble();
+    if (part <= 0) return aucun;
+
+    final List<dynamic> cat = _box.get('catalogue', defaultValue: []);
+    final reseau = cat
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) =>
+            e['categorie'] == 'Onduleurs réseau' &&
+            _safeDouble(e, 'puissanceAcW', 0) > 0)
+        .toList()
+      ..sort((a, b) => _safeDouble(a, 'puissanceAcW', 0)
+          .compareTo(_safeDouble(b, 'puissanceAcW', 0)));
+    if (reseau.isEmpty) return aucun;
+
+    final double pvAc = total * part;
+    Map<String, dynamic>? choisi;
+    final String nom = (params['onduleurReseau'] ?? 'Auto').toString();
+    if (nom != 'Auto') {
+      for (final o in reseau) {
+        if (o['nom'] == nom) choisi = o;
+      }
+    }
+    // Auto : le plus petit modèle qui couvre la puissance AC (ratio DC/AC 1,2)
+    choisi ??= reseau.firstWhere(
+        (o) => _safeDouble(o, 'puissanceAcW', 0) >= pvAc / 1.2,
+        orElse: () => reseau.last);
+
+    final double pUnit = _safeDouble(choisi, 'puissanceAcW', 0);
+    int nb = (pvAc / 1.2 / pUnit).ceil();
+    if (nb < 1) nb = 1;
+
+    return {
+      'pvDcWc': total - pvAc,
+      'pvAcWc': pvAc,
+      'champW': pUnit * nb,
+      'rendement': _safeDouble(choisi, 'rendement', 0.98),
+      'entree': params['pvAcSurEntreeAc'] == true, // ← clé à adapter
+    };
+  }
+
+  /// PSH mensuels (12 valeurs) si la table des villes les fournit
+  List<double>? _pshMensuel() {
+    final v = _villeInfo['pshMensuel'];
+    if (v is List && v.length == 12) {
+      final l =
+          v.map((e) => (VillesService.nombre(e) ?? 0.0).toDouble()).toList();
+      if (l.every((x) => x > 0)) return l;
+    }
+    return null;
+  }
+
   SimConfig _configSimulation(
       ModeSysteme mode, int jours, double scenario, int heuresReseau) {
-    if (_site == null ||
-        resPv == null ||
-        resBatterie == null ||
-        resMppt == null ||
-        resOnduleur == null ||
-        resEnergie == null) {
-      throw StateError('Dimensionnement non calculé');
-    }
+    final ac = _couplageAc();
     final double groupeW = (resGroupe != null && resGroupe!.applicable)
         ? resGroupe!.puissanceConseilleeGen * 1000
         : resOnduleur!.puissanceContinueTotale;
-    final cp = resCouplage;
-    final double pvAcWc = cp?.puissanceAcWc ?? 0.0;
+    final double chargeurW = resOnduleur!.courantChargeurMax *
+        resOnduleur!.nombreOnduleursNecessaires *
+        _tensionBus;
     return SimConfig(
       mode: mode,
       technoBatterie: _techno,
-      puissancePvWc: resPv!.puissancePvInstallee - pvAcWc,
-      puissancePvAcWc: pvAcWc,
-      puissanceOnduleurChampW: cp?.puissanceOnduleursChampW ?? 0.0,
-      rendementOnduleurChamp: _champAc?.rendement ?? 0.98,
-      chargeurAcMaxW: resOnduleur!.courantChargeurMax *
-          resOnduleur!.nombreOnduleursNecessaires *
-          _tensionBus,
+      puissancePvWc: ac['pvDcWc'] as double,
       capaciteBatterieWh: resBatterie!.capaciteInstalleeWh,
       tensionBus: _tensionBus,
       puissanceOnduleurW: resOnduleur!.puissanceContinueTotale,
       rendementOnduleur: _rendementOnduleurReel,
       courantMaxMpptA: resMppt!.courantMaxMppt * resMppt!.nombreMpptNecessaires,
+      prChampPv: _pr,
+      dureeVieAns: resBatterie!.dureeVieIndicative,
       chargeJourWh: resEnergie!.totalEnergyDay,
       chargeNuitWh: resEnergie!.totalEnergyNight,
       pshMoyen: _site!.pshMoyen,
+      pshMensuel: _pshMensuel(),
       facteurScenario: scenario,
       nbJours: jours,
       reseauHeuresParJour: heuresReseau,
       reseauHeureDebut: _reseauDebut,
       groupePuissanceW: groupeW,
-      chargeurMaxW: resOnduleur!.courantChargeurMax *
-          resOnduleur!.nombreOnduleursNecessaires *
-          _tensionBus,
+      chargeurMaxW: chargeurW,
+      puissancePvAcWc: ac['pvAcWc'] as double,
+      puissanceOnduleurChampW: ac['champW'] as double,
+      rendementOnduleurChamp: ac['rendement'] as double,
+      chargeurAcMaxW: chargeurW,
+      pvAcSurEntreeAc: ac['entree'] as bool,
     );
   }
 
@@ -2912,8 +3057,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
           '${_f(resOnduleur!.puissanceContinueTotale)} W → ${_f(_puissanceOnduleurOptimisee())} W',
           comment:
               'Minimum : P simultanée + 10 %, démarrage couvert par la surcharge'),
-      _buildDataRow('Régulateurs MPPT',
-          '$_nbReg → ${(_nbReg * 0.8).ceil()}'),
+      _buildDataRow('Régulateurs MPPT', '$_nbReg → ${(_nbReg * 0.8).ceil()}'),
       if (_prixCatalogueDisponible())
         _buildDataRow('Budget équipements',
             '${_f(_calculerSousTotalEquipements())} \$ → ${_f(_calculerSousTotalEquipements() * 0.8)} \$',

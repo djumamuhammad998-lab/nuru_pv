@@ -15,6 +15,11 @@ class MpptResult {
   final int stringsMaxParMppt; // Strings en parallèle max par régulateur
   final double courantParMppt; // Courant réel par régulateur (A)
 
+  // Détail du calcul du nombre de régulateurs (facultatif)
+  final int nbParCourant; // selon le courant de sortie
+  final int nbParStrings; // selon le nombre de strings par régulateur
+  final String critereLimitant; // 'courant' ou 'strings'
+
   MpptResult({
     required this.courantSortieMppt,
     required this.courantMpptRecommande,
@@ -25,6 +30,9 @@ class MpptResult {
     required this.tensionMiniMppt,
     required this.stringsMaxParMppt,
     required this.courantParMppt,
+    this.nbParCourant = 0,
+    this.nbParStrings = 0,
+    this.critereLimitant = 'courant',
   });
 }
 
@@ -75,6 +83,7 @@ class MpptInverterCalculator {
         courantMaxMpptUnitaire, // Courant max d'un seul MPPT (ex: 60A)
     double tensionMiniMppt = 15.0, // Tension mini de fonctionnement
     int stringsMaxParMppt = 3, // Strings max par régulateur
+    int stringsEnParallele = 0, // Np du champ DC (0 = critère ignoré)
   }) {
     // 1. Courant de sortie théorique (I = P / U)
     double courantSortie = puissanceCreePv / tensionBus;
@@ -90,8 +99,15 @@ class MpptInverterCalculator {
         courantMaxMpptUnitaire > 200 ? 200 : courantMaxMpptUnitaire;
 
     // 4. Combien de MPPT faut-il mettre en parallèle ?
-    int nombreMppt = (courantRecommande / courantMaxRealiste).ceil();
+    //    Deux critères : le courant de sortie ET le nombre de strings que
+    //    chaque régulateur accepte. On prend le plus contraignant.
+    final int nbParCourant = (courantRecommande / courantMaxRealiste).ceil();
+    final int stringsMax = stringsMaxParMppt < 1 ? 1 : stringsMaxParMppt;
+    final int nbParStrings =
+        stringsEnParallele > 0 ? (stringsEnParallele / stringsMax).ceil() : 0;
+    int nombreMppt = nbParCourant > nbParStrings ? nbParCourant : nbParStrings;
     if (nombreMppt < 1) nombreMppt = 1;
+    final String critere = nbParStrings > nbParCourant ? 'strings' : 'courant';
 
     // Courant réel par MPPT
     double courantParMppt = courantRecommande / nombreMppt;
@@ -106,6 +122,9 @@ class MpptInverterCalculator {
       tensionMiniMppt: tensionMiniMppt,
       stringsMaxParMppt: stringsMaxParMppt,
       courantParMppt: courantParMppt,
+      nbParCourant: nbParCourant < 1 ? 1 : nbParCourant,
+      nbParStrings: nbParStrings,
+      critereLimitant: critere,
     );
   }
 

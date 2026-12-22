@@ -41,6 +41,10 @@ class _SimulationPageState extends State<SimulationPage> {
   SimResult? _res;
   String? _erreur;
 
+  bool get _modeAvecReseau =>
+      _mode == ModeSysteme.hybrideReseau ||
+      _mode == ModeSysteme.hybrideReseauGroupe;
+
   @override
   void initState() {
     super.initState();
@@ -100,7 +104,7 @@ class _SimulationPageState extends State<SimulationPage> {
                     style: TextStyle(fontSize: 12, color: Colors.black54)),
                 const SizedBox(height: 8),
                 Container(
-                  height: 220,
+                  height: 260,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -116,7 +120,8 @@ class _SimulationPageState extends State<SimulationPage> {
                 const Text(
                   'Simulation indicative (modèle simplifié, météo générée ou '
                   'scénario). À utiliser pour comparer des configurations, '
-                  'pas comme garantie.',
+                  'pas comme garantie. Le réseau ne recharge pas la batterie '
+                  'et l\'injection au réseau n\'est pas modélisée.',
                   style: TextStyle(
                       fontSize: 12,
                       color: Colors.black54,
@@ -154,10 +159,14 @@ class _SimulationPageState extends State<SimulationPage> {
             const DropdownMenuItem(
                 value: ModeSysteme.hybrideReseau,
                 child: Text('Hybride + réseau')),
-            if (widget.groupeDispo)
-              const DropdownMenuItem(
+            if (widget.groupeDispo) ...const [
+              DropdownMenuItem(
                   value: ModeSysteme.hybrideGroupe,
                   child: Text('Hybride + groupe')),
+              DropdownMenuItem(
+                  value: ModeSysteme.hybrideReseauGroupe,
+                  child: Text('Hybride + réseau + groupe')),
+            ],
           ],
           onChanged: (v) => setState(() => _mode = v ?? _mode),
         ),
@@ -166,7 +175,7 @@ class _SimulationPageState extends State<SimulationPage> {
           selected: _pireCas,
           onSelected: (v) => setState(() => _pireCas = v),
         ),
-        if (_mode == ModeSysteme.hybrideReseau)
+        if (_modeAvecReseau)
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 260),
             child: Row(children: [
@@ -222,6 +231,8 @@ class _SimulationPageState extends State<SimulationPage> {
     final double pctCapacite = r.capaciteNominaleWh > 0
         ? 100 * r.capaciteFinaleWh / r.capaciteNominaleWh
         : 0.0;
+    final double pctPerdu =
+        r.pvTotalWh > 0 ? 100 * r.pertePvWh / r.pvTotalWh : 0.0;
     return Wrap(spacing: 12, runSpacing: 12, children: [
       _carte('Charge servie', '${r.tauxServi.toStringAsFixed(1)} %',
           couleur: r.tauxServi >= 99 ? Colors.green : Colors.red),
@@ -232,7 +243,10 @@ class _SimulationPageState extends State<SimulationPage> {
       _carte('Heures de coupure', '${r.heuresCoupure} h'),
       _carte('Jours batterie au minimum', '${r.joursSocMin} j'),
       _carte('Énergie non servie', '${_kwh(r.nonServiWh)} kWh'),
-      _carte('PV perdu (batterie pleine)', '${_kwh(r.pertePvWh)} kWh'),
+      _carte('Production PV totale', '${_kwh(r.pvTotalWh)} kWh'),
+      _carte('PV perdu (batterie pleine)',
+          '${_kwh(r.pertePvWh)} kWh (${pctPerdu.toStringAsFixed(0)} %)',
+          couleur: pctPerdu > 25 ? Colors.orange : null),
       _carte('Cycles équivalents', r.cyclesEquivalents.toStringAsFixed(0)),
       _carte('Capacité batterie finale', '${pctCapacite.toStringAsFixed(0)} %'),
       if (r.reseauWh > 0) _carte('Énergie réseau', '${_kwh(r.reseauWh)} kWh'),
@@ -256,7 +270,9 @@ class _SimulationPageState extends State<SimulationPage> {
             DataColumn(label: Text('Mois')),
             DataColumn(label: Text('Charge kWh')),
             DataColumn(label: Text('PV kWh')),
+            DataColumn(label: Text('PV perdu kWh')),
             DataColumn(label: Text('Non servi kWh')),
+            DataColumn(label: Text('Coupure h')),
             DataColumn(label: Text('Réseau/Groupe kWh')),
             DataColumn(label: Text('Batterie min %')),
           ],
@@ -266,9 +282,13 @@ class _SimulationPageState extends State<SimulationPage> {
                 DataCell(Text('${m.index + 1}')),
                 DataCell(Text(_kwh(m.chargeWh))),
                 DataCell(Text(_kwh(m.pvWh))),
+                DataCell(Text(_kwh(m.pertePvWh))),
                 DataCell(Text(_kwh(m.nonServiWh),
                     style: TextStyle(
                         color: m.nonServiWh > 0 ? Colors.red : null))),
+                DataCell(Text('${m.heuresCoupure}',
+                    style: TextStyle(
+                        color: m.heuresCoupure > 0 ? Colors.red : null))),
                 DataCell(Text(_kwh(m.reseauWh + m.groupeWh))),
                 DataCell(Text((m.socMin * 100).toStringAsFixed(0))),
               ]),
@@ -283,15 +303,47 @@ class _SocPainter extends CustomPainter {
   final List<double> moy, min;
   _SocPainter(this.moy, this.min);
 
+  void _texte(Canvas canvas, String t, Offset pos, {bool droite = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+          text: t, style: const TextStyle(fontSize: 10, color: Colors.black54)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    canvas.save();
+    canvas.translate(
+        droite ? pos.dx - tp.width : pos.dx, pos.dy - tp.height / 2);
+    tp.paint(canvas, Offset.zero);
+    canvas.restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    const double gauche = 40, droite = 8, haut = 8, bas = 22;
+    final double w = size.width - gauche - droite;
+    final double h = size.height - haut - bas;
+
     final grille = Paint()
       ..color = Colors.black12
       ..strokeWidth = 1;
+
+    // Axe vertical gradué : 100 %, 75 %, 50 %, 25 %, 0 %
     for (int i = 0; i <= 4; i++) {
-      final y = size.height * i / 4;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grille);
+      final y = haut + h * i / 4;
+      canvas.drawLine(Offset(gauche, y), Offset(gauche + w, y), grille);
+      _texte(canvas, '${100 - i * 25} %', Offset(gauche - 4, y), droite: true);
     }
+
+    // Axe horizontal : jours
+    final int n = moy.length;
+    if (n > 1) {
+      for (int k = 0; k <= 4; k++) {
+        final x = gauche + w * k / 4;
+        final jour = ((n - 1) * k / 4).round() + 1;
+        canvas.drawLine(Offset(x, haut + h), Offset(x, haut + h + 4), grille);
+        _texte(canvas, 'j$jour', Offset(x - 8, haut + h + 12));
+      }
+    }
+
     void courbe(List<double> d, Color c) {
       if (d.length < 2) return;
       final p = Paint()
@@ -300,8 +352,8 @@ class _SocPainter extends CustomPainter {
         ..style = PaintingStyle.stroke;
       final path = Path();
       for (int i = 0; i < d.length; i++) {
-        final x = size.width * i / (d.length - 1);
-        final y = size.height * (1 - d[i].clamp(0.0, 1.0));
+        final x = gauche + w * i / (d.length - 1);
+        final y = haut + h * (1 - d[i].clamp(0.0, 1.0));
         if (i == 0) {
           path.moveTo(x, y);
         } else {

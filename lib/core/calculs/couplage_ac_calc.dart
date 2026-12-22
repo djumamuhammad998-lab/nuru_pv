@@ -254,15 +254,29 @@ class CouplageAcCalculator {
 
     int npAc = 0;
     int modulesAc = 0;
+    final int npMaxEntree =
+        math.max(1, (champ.courantMaxMppt / impModule).floor());
+    // Part imposée : si elle dépasse de 5 % au plus ce que les onduleurs
+    // acceptent, l'excédent passe en DC au lieu d'ajouter un onduleur.
+    if (!auto && tensionOk) {
+      final int capacite = nsMax * npMaxEntree * mpptTotal * nb;
+      if (nAcCible > capacite && nAcCible <= capacite * 1.05) {
+        nAcCible = capacite;
+      }
+    }
     if (nAcCible > 0) {
       // Choisit le nombre en série (dans la plage permise) qui dépasse le
       // moins la cible ; à égalité, le plus grand (moins de strings).
       if (tensionOk) {
         int meilleur = ns;
         int ecartMin = ns * (nAcCible / ns).ceil() - nAcCible;
+        bool tient(int k) =>
+            (nAcCible / k).ceil() <= npMaxEntree * mpptTotal * nb;
         for (int k = nsMax; k >= nsMin && k >= 1; k--) {
           final int e = k * (nAcCible / k).ceil() - nAcCible;
-          if (e < ecartMin) {
+          // D'abord respecter le courant d'entrée, puis le moins de modules
+          if ((tient(k) && !tient(meilleur)) ||
+              (tient(k) == tient(meilleur) && e < ecartMin)) {
             ecartMin = e;
             meilleur = k;
           }

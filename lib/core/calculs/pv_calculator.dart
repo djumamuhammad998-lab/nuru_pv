@@ -76,12 +76,30 @@ class PvCalculator {
     int nsMin = (vBus / vmpChaud).ceil();
 
     bool alerte = false;
-    int ns = nsMin;
+    int ns;
 
-    // Si le régulateur ne supporte pas la tension (Voc froid * Ns > Vmppt max)
     if (nsMin > nsMax) {
+      // Le régulateur ne supporte pas la tension (Voc froid * Ns > Vmppt max)
       alerte = true;
       ns = nsMax;
+    } else {
+      // Ns est choisi dans la plage permise [nsMin ; nsMax] :
+      //  - le moins de modules en trop (strings entières),
+      //  - à égalité, le plus de modules en série (moins de courant,
+      //    moins de strings, moins de régulateurs et câbles plus fins).
+      ns = nsMax;
+      // Le plus de modules en série, avec au plus 5 % de modules en trop
+      int ecart(int k) =>
+          k * (nbModulesAvantArrondi / k).ceil() - nbModulesAvantArrondi;
+      final int tolerance = (nbModulesAvantArrondi * 0.05).floor();
+      ns = nsMax;
+      for (int k = nsMax; k >= nsMin && k >= 1; k--) {
+        if (ecart(k) <= tolerance) {
+          ns = k;
+          break;
+        }
+        if (ecart(k) < ecart(ns)) ns = k;
+      }
     }
     if (ns < 1) ns = 1;
 

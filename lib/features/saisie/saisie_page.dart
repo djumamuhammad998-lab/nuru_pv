@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,7 @@ import '../../core/services/weather_service.dart';
 import '../../core/models/site_data.dart';
 import '../../core/calculs/battery_calculator.dart';
 import '../../core/calculs/groupe_calculator.dart';
+import '../../core/calculs/couplage_ac_calc.dart';
 import '../../core/constants/calc_constants.dart';
 import '../../core/data/villes_rdc_data.dart';
 import '../../core/services/villes_service.dart';
@@ -109,6 +111,10 @@ class _SaisiePageState extends State<SaisiePage> {
   Map<String, dynamic>? _onduleurSelectionneDetails;
 
   final _nomProjetController = TextEditingController(text: "Maison Uvira");
+  final _clientNomController = TextEditingController();
+  final _clientContactController = TextEditingController();
+  final _installateurNomController = TextEditingController();
+  final _installateurContactController = TextEditingController();
   final _margeController = TextEditingController(text: "0");
   final _facteurSimultaneiteController = TextEditingController(text: "1.00");
 
@@ -199,6 +205,13 @@ class _SaisiePageState extends State<SaisiePage> {
           trouverOnduleurChamp(_box, _ancienChamp?['nom']?.toString());
       if (params['nomProjet'] != null)
         _nomProjetController.text = params['nomProjet'].toString();
+      _clientNomController.text = (params['clientNom'] ?? '').toString();
+      _clientContactController.text =
+          (params['clientContact'] ?? '').toString();
+      _installateurNomController.text =
+          (params['installateurNom'] ?? '').toString();
+      _installateurContactController.text =
+          (params['installateurContact'] ?? '').toString();
       if (params['marge'] != null)
         _margeController.text = params['marge'].toString();
       if (params['simultaneite'] != null)
@@ -616,7 +629,7 @@ class _SaisiePageState extends State<SaisiePage> {
       final inst = p * q;
       eBase += inst * t * (hj + hn);
       pInst += inst;
-      if (inst * dem > pic) pic = inst * dem;
+      if (inst * (dem - 1) > pic) pic = inst * (dem - 1);
       n++;
     }
     double sim = _lireNombre(_facteurSimultaneiteController) ?? 1.0;
@@ -686,6 +699,46 @@ class _SaisiePageState extends State<SaisiePage> {
     final pr = _lireNombre(_performanceRatioController) ?? 0.65;
     if (pr <= 0) return 0.0;
     return energie / (psh * pr);
+  }
+
+  // ---------- Couplage AC : répartition estimée du champ ----------
+  bool get _couplageAcActif =>
+      _selectedArchitecture == 'Couplage AC' && _champChoisi != null;
+
+  /// Wc raccordés à l'onduleur de champ (même règle que CouplageAcCalculator).
+  double _estimerPvAcWc() {
+    if (!_couplageAcActif) return 0.0;
+    final pv = _estimerPuissancePvNecessaire();
+    final part = _lireNombre(_partAcController);
+    if (part != null) return pv * part.clamp(0.0, 100.0) / 100;
+    return math.min(
+        pv,
+        _valNum(_champChoisi, 'puissanceAcW') *
+            CouplageAcCalculator.ratioDcAcMax);
+  }
+
+  /// Seuls ces Wc passent par les régulateurs MPPT.
+  double _estimerPvDcWc() =>
+      math.max(0.0, _estimerPuissancePvNecessaire() - _estimerPvAcWc());
+
+  /// Puissance PV qui charge la batterie : DC + part AC limitée au chargeur.
+  double _estimerPvChargeWc(double tension) {
+    double ac = _estimerPvAcWc();
+    final d = _onduleurSelectionneDetails;
+    if (_selectedOnduleur != 'Auto' && d != null) {
+      final p = _valNum(d, 'puissance');
+      final chg = _valNum(d, 'courantChargeur');
+      if (p > 0 && chg > 0) {
+        final b = _bilanCharges();
+        final s = _valNum(d, 'surchargeMax');
+        final n = math.max(
+            1,
+            math.max((b.puissanceSimultanee * 1.10 / p).ceil(),
+                (b.puissanceOnduleur / (p * (s >= 1 ? s : 2.0))).ceil()));
+        ac = math.min(ac, chg * n * tension);
+      }
+    }
+    return _estimerPvDcWc() + ac;
   }
 
   _AlerteComposant _ok(String titre, String message,
@@ -777,9 +830,13 @@ class _SaisiePageState extends State<SaisiePage> {
     // 3. Courant : basé sur les charges (nombre de panneaux × courant)
     final pvNecessaireWc = _estimerPuissancePvNecessaire();
     final chargesSaisies = pvNecessaireWc > 0;
-    final nbPanneaux = chargesSaisies
-        ? (pvNecessaireWc / pPanneau).ceil().clamp(1, 100000)
-        : 1;
+    final pvDcWc = _estimerPvDcWc();
+    if (chargesSaisies && pvDcWc <= 0) {
+      return _ok('Régulateur non nécessaire (couplage AC)',
+          'Tout le champ passe par l\'onduleur de champ.');
+    }
+    final nbPanneaux =
+        chargesSaisies ? (pvDcWc / pPanneau).ceil().clamp(1, 100000) : 1;
     final puissanceChamp = nbPanneaux * pPanneau;
     final courantChamp = puissanceChamp / tensionBus;
     final nbRegulateurs =
@@ -787,7 +844,7 @@ class _SaisiePageState extends State<SaisiePage> {
     final courantUnPanneau = pPanneau / tensionBus;
 
     final infoCharges = chargesSaisies
-        ? 'Pour vos charges, il faudrait ≈ $nbPanneaux panneau(x), soit ≈ ${courantChamp.toStringAsFixed(0)} A et $nbRegulateurs régulateur(s) de ce type en parallèle.'
+        ? '${_couplageAcActif ? 'Partie DC (hors onduleur de champ) : il' : 'Pour vos charges, il'} faudrait ≈ $nbPanneaux panneau(x), soit ≈ ${courantChamp.toStringAsFixed(0)} A et $nbRegulateurs régulateur(s) de ce type en parallèle.'
         : 'Aucune charge saisie : vérification faite sur 1 panneau. Renseignez la page Charges pour une estimation complète.';
 
     if (courantUnPanneau > iMaxReg) {
@@ -807,8 +864,9 @@ class _SaisiePageState extends State<SaisiePage> {
         titre: 'Charges élevées pour ce régulateur',
         message:
             'Vos charges demandent ≈ $nbPanneaux panneau(x) (${puissanceChamp.toStringAsFixed(0)} Wc), soit ≈ ${courantChamp.toStringAsFixed(0)} A à ${tensionBus.toStringAsFixed(0)} V. Avec un régulateur de ${iMaxReg.toStringAsFixed(0)} A, il en faudrait $nbRegulateurs en parallèle.',
-        suggestion:
-            'Au-delà de 4 régulateurs, préférez un modèle plus puissant ou un bus 24/48 V.',
+        suggestion: _couplageAcActif
+            ? 'Augmentez la part du champ sur l\'onduleur de champ, ou prenez un régulateur plus puissant.'
+            : 'Au-delà de 4 régulateurs, préférez un modèle plus puissant, un bus 24/48 V ou le couplage AC.',
       );
     }
 
@@ -1066,7 +1124,7 @@ class _SaisiePageState extends State<SaisiePage> {
         typeSysteme: 'Hybride',
         secours: _selectedSecours,
         puissanceSimultaneeW: b.puissanceSimultanee,
-        surchargeDemarrageW: b.pic,
+        surchargeDemarrageW: b.puissanceOnduleur,
         tensionBus: bus,
         capaciteBatterieAh: est.capaciteInstalleeAh,
         technoBatterie: _selectedTechno,
@@ -1174,7 +1232,8 @@ class _SaisiePageState extends State<SaisiePage> {
 
       final pvWc = _estimerPuissancePvNecessaire();
       if (pvWc > 0 && est.capaciteInstalleeAh > 0) {
-        final iCharge = pvWc / est.tensionReelle;
+        final iCharge =
+            _estimerPvChargeWc(est.tensionReelle) / est.tensionReelle;
         final regime = iCharge / est.capaciteInstalleeAh;
         if (regime > est.coefChargeMax) {
           l.add(_warn('Régime de charge PV trop élevé',
@@ -1363,12 +1422,13 @@ class _SaisiePageState extends State<SaisiePage> {
           'Bus ${bus.toStringAsFixed(0)} V cohérent avec ${p.toStringAsFixed(0)} W installés.'));
     }
 
-    final pv = _estimerPuissancePvNecessaire();
+    final pv = _estimerPvDcWc();
     if (pv > 30000 && bus <= 48) {
       l.add(_warn('Architecture inadaptée pour cette puissance',
           'Avec ≈ ${pv.toStringAsFixed(0)} Wc, un bus de ${bus.toStringAsFixed(0)} V implique des milliers d\'ampères.',
-          suggestion:
-              'Au-delà de 30 kWc, utilisez des onduleurs Grid-Tie ou un bus DC plus élevé.'));
+          suggestion: _couplageAcActif
+              ? 'Augmentez la part du champ sur l\'onduleur de champ (ou ajoutez-en un).'
+              : 'Au-delà de 30 kWc en DC, passez en « Couplage AC » ou utilisez un bus DC plus élevé.'));
     }
     return l;
   }
@@ -1424,7 +1484,8 @@ class _SaisiePageState extends State<SaisiePage> {
     if (_selectedArchitecture == 'Couplage AC' && _champChoisi == null) {
       l.add(_bloq('Onduleur de champ non choisi',
           'En couplage AC, choisissez un onduleur réseau du catalogue.',
-          suggestion: 'Onglet Projet : « Nouvel onduleur » si la liste est vide.',
+          suggestion:
+              'Onglet Projet : « Nouvel onduleur » si la liste est vide.',
           image: 'onduleur.jpg'));
     }
     if (_selectedModulePv != 'Auto' && _moduleSelectionneDetails == null) {
@@ -1807,6 +1868,10 @@ class _SaisiePageState extends State<SaisiePage> {
       'partAcPct': partAcSaisie?.clamp(0.0, 100.0), // null = Auto
       'champ': _champChoisi ?? _ancienChamp,
       'nomProjet': _nomProjetController.text,
+      'clientNom': _clientNomController.text.trim(),
+      'clientContact': _clientContactController.text.trim(),
+      'installateurNom': _installateurNomController.text.trim(),
+      'installateurContact': _installateurContactController.text.trim(),
       'marge': double.tryParse(_margeController.text) ?? 0.0,
       'simultaneite':
           double.tryParse(_facteurSimultaneiteController.text) ?? 1.0,
@@ -2364,6 +2429,16 @@ class _SaisiePageState extends State<SaisiePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildTextField('Nom du projet', _nomProjetController),
+        const SizedBox(height: 12),
+        _buildTextField('Client (nom)', _clientNomController),
+        const SizedBox(height: 12),
+        _buildTextField(
+            'Client (téléphone / adresse)', _clientContactController),
+        const SizedBox(height: 12),
+        _buildTextField('Installateur (nom)', _installateurNomController),
+        const SizedBox(height: 12),
+        _buildTextField('Installateur (téléphone / adresse)',
+            _installateurContactController),
         const SizedBox(height: 16),
         _buildDropdown('Type de système', _typesSysteme, _selectedTypeSysteme,
             (val) {

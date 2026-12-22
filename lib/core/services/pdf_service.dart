@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import '../calculs/cable_protection_calc.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -294,6 +296,9 @@ class RapportData {
   // Solution optimisée / texte IA
   final double? onduleurPuissanceOptimisee;
   final String? explicationIA;
+  final String clientNom, clientContact, installateurNom, installateurContact;
+  final String cableBatterieLibelle; // ex. « 4 × 185 mm² »
+  final bool acTriphase;
 
   RapportData({
     required this.nomProjet,
@@ -451,6 +456,12 @@ class RapportData {
     this.tableauSeries = const [],
     this.onduleurPuissanceOptimisee,
     this.explicationIA,
+    this.clientNom = '',
+    this.clientContact = '',
+    this.installateurNom = '',
+    this.installateurContact = '',
+    this.cableBatterieLibelle = '',
+    this.acTriphase = false,
   });
 }
 
@@ -517,7 +528,55 @@ class PdfService {
   static String _sec(num v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
+  // ---------- Schéma unifilaire de principe ----------
+  /// Chaîne horizontale : blocs (indices pairs) reliés par des liaisons.
+  static pw.Widget _chaine(String titre, List<String> e, pw.Font font) {
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 8),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(_propre(titre), style: pw.TextStyle(font: font, fontSize: 8)),
+          pw.SizedBox(height: 2),
+          pw.Row(children: [
+            for (int i = 0; i < e.length; i++)
+              pw.Expanded(
+                flex: i.isEven ? 4 : 3,
+                child: i.isEven
+                    ? pw.Container(
+                        height: 40,
+                        alignment: pw.Alignment.center,
+                        padding: const pw.EdgeInsets.all(3),
+                        decoration:
+                            pw.BoxDecoration(border: pw.Border.all(width: 1)),
+                        child: pw.Text(_propre(e[i]),
+                            textAlign: pw.TextAlign.center,
+                            style: pw.TextStyle(font: font, fontSize: 7.5)))
+                    : pw.Column(children: [
+                        pw.Text(_propre(e[i]),
+                            textAlign: pw.TextAlign.center,
+                            style: pw.TextStyle(font: font, fontSize: 6.5)),
+                        pw.Container(height: 1, color: PdfColors.black),
+                      ]),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+
   static Future<void> genererRapport(RapportData data) async {
+    final double iBat = data.onduleurCourantDcMaxParOnduleur;
+    final double calibreBat =
+        CableProtectionCalculator.calibreNormalise(iBat * 1.25);
+    final double calibreBranche = CableProtectionCalculator.calibreNormalise(
+        iBat *
+            math.max(1, data.onduleurNombreNecessaires) /
+            math.max(1, data.batterieBranchesParallele) *
+            1.25);
+    final double sectionPe = data.cableAcSection <= 16
+        ? data.cableAcSection
+        : (data.cableAcSection <= 35 ? 16.0 : data.cableAcSection / 2);
     final font = pw.Font.helvetica();
     final fontBold = pw.Font.helveticaBold();
 
@@ -747,8 +806,8 @@ class PdfService {
     final alertesPrioritaires =
         data.alertes.where((a) => a.niveau != 'info').toList();
     final alertesInfo = data.alertes.where((a) => a.niveau == 'info').toList();
-    final bool texteIA = data.explicationIA != null &&
-        data.explicationIA!.trim().isNotEmpty;
+    final bool texteIA =
+        data.explicationIA != null && data.explicationIA!.trim().isNotEmpty;
 
     pdf.addPage(
       pw.MultiPage(
@@ -792,6 +851,16 @@ class PdfService {
               ),
             ),
             pw.SizedBox(height: 10),
+            if (data.clientNom.isNotEmpty || data.clientContact.isNotEmpty)
+              pw.Text(
+                  _propre('Client : ${data.clientNom}  ${data.clientContact}'),
+                  style: pw.TextStyle(font: font, fontSize: 9)),
+            if (data.installateurNom.isNotEmpty ||
+                data.installateurContact.isNotEmpty)
+              pw.Text(
+                  _propre(
+                      'Installateur : ${data.installateurNom}  ${data.installateurContact}'),
+                  style: pw.TextStyle(font: font, fontSize: 9)),
             pw.Text('PROJET : $nomProjet',
                 style: pw.TextStyle(
                     font: fontBold,
@@ -819,7 +888,8 @@ class PdfService {
                       : PdfColors.orange800),
             row('Type de système', data.typeSysteme),
             row('Source de secours', data.secours),
-            row('Champ photovoltaïque',
+            row(
+                'Champ photovoltaïque',
                 data.lignesCouplageAc.isEmpty
                     ? '${data.nombreModules} × ${data.moduleNom} (${data.modulesEnSerie}S × ${data.stringsEnParallele}P)'
                     : '${data.nombreModules} × ${data.moduleNom} (détail en 5 bis)',
@@ -840,7 +910,7 @@ class PdfService {
                 '${data.onduleurNombreNecessaires} × ${data.onduleurNom}',
                 wide: true),
             row('Câbles',
-                'PV: ${_sec(data.cablePvSection)} mm² · Bat: ${_sec(data.cableBatterieSection)} mm² · AC: ${_sec(data.cableAcSection)} mm²',
+                'PV: ${_sec(data.cablePvSection)} mm² · Bat: ${data.cableBatterieLibelle.isNotEmpty ? data.cableBatterieLibelle : '${_sec(data.cableBatterieSection)} mm²'} · AC: ${_sec(data.cableAcSection)} mm²',
                 wide: true),
             row('Protections',
                 'Fusible DC: ${data.fusibleDc.toStringAsFixed(0)} A · Disj AC: ${data.disjoncteurAc.toStringAsFixed(0)} A',
@@ -1004,10 +1074,16 @@ class PdfService {
               row('Nombre de modules (avant arrondi aux strings)',
                   f(data.nombreModulesAvantArrondi)),
             if (data.modulesSerieMax > 0)
-              row(data.sansRegulateur ? 'Modules en série max (onduleur de champ)' : 'Modules en série max (régulateur retenu)',
+              row(
+                  data.sansRegulateur
+                      ? 'Modules en série max (onduleur de champ)'
+                      : 'Modules en série max (régulateur retenu)',
                   f(data.modulesSerieMax)),
             if (data.modulesSerieMin > 0)
-              row(data.sansRegulateur ? 'Modules en série min (onduleur de champ)' : 'Modules en série min (régulateur retenu)',
+              row(
+                  data.sansRegulateur
+                      ? 'Modules en série min (onduleur de champ)'
+                      : 'Modules en série min (régulateur retenu)',
                   f(data.modulesSerieMin)),
             row('Modules en série par string Ns', '${data.modulesEnSerie}'),
             row('Strings en parallèle Np', '${data.stringsEnParallele}'),
@@ -1111,21 +1187,22 @@ class PdfService {
               row('Statut', 'Aucun module en DC : régulateur non nécessaire',
                   wide: true)
             else ...[
-            row('Régulateur retenu', data.regulateurNom),
-            row('Courant de sortie du régulateur',
-                '${data.regulateurCourant.toStringAsFixed(0)} A'),
-            row('Tension PV max',
-                '${data.regulateurTensionMax.toStringAsFixed(0)} V'),
-            if (data.regulateurTensionMini > 0)
-              row('Tension mini de fonctionnement',
-                  '${f(data.regulateurTensionMini)} V'),
-            row('Courant total requis (avec marge)',
-                '${data.mpptCourantTotal.toStringAsFixed(1)} A'),
-            row('Courant par régulateur',
-                '${data.mpptCourantParMppt.toStringAsFixed(1)} A'),
-            row('Strings max par régulateur', '${data.mpptStringsMaxParMppt}'),
-            row('Nombre nécessaire', '${data.nombreMpptNecessaires}',
-                bold: true),
+              row('Régulateur retenu', data.regulateurNom),
+              row('Courant de sortie du régulateur',
+                  '${data.regulateurCourant.toStringAsFixed(0)} A'),
+              row('Tension PV max',
+                  '${data.regulateurTensionMax.toStringAsFixed(0)} V'),
+              if (data.regulateurTensionMini > 0)
+                row('Tension mini de fonctionnement',
+                    '${f(data.regulateurTensionMini)} V'),
+              row('Courant total requis (avec marge)',
+                  '${data.mpptCourantTotal.toStringAsFixed(1)} A'),
+              row('Courant par régulateur',
+                  '${data.mpptCourantParMppt.toStringAsFixed(1)} A'),
+              row('Strings max par régulateur',
+                  '${data.mpptStringsMaxParMppt}'),
+              row('Nombre nécessaire', '${data.nombreMpptNecessaires}',
+                  bold: true),
             ],
 
             // ==================== 7. ONDULEUR ====================
@@ -1156,8 +1233,8 @@ class PdfService {
                   'PV ${f(data.longueurPv, 1)} m - Batterie ${f(data.longueurBatterie, 1)} m - AC ${f(data.longueurAc, 1)} m',
                   wide: true),
             sousTitre('Côté photovoltaïque (DC)'),
-            row('Courant de calcul PV I_b = 1,25 x Isc du champ',
-                '${(data.courantCourtCircuitChamp * 1.25).toStringAsFixed(2)} A'),
+            row('Courant de calcul d\'un string I_b = 1,25 x Isc',
+                '${(data.moduleIsc * 1.25).toStringAsFixed(2)} A'),
             row('Section PV - critère chute de tension',
                 '${data.cablePvSectionMin.toStringAsFixed(2)} mm²'),
             row('Section PV retenue (câble solaire H1Z2Z2-K)',
@@ -1166,10 +1243,12 @@ class PdfService {
             if (data.chuteTensionPv > 0)
               row('Chute de tension PV (limite 1,5 %)',
                   '${f(data.chuteTensionPv, 2)} %',
-                  color:
-                      data.chuteTensionPv > 1.5 ? PdfColors.red800 : null),
-            row('Fusible gPV par string',
-                data.stringsEnParallele < 3 ? 'Non requis (< 3 strings)' : 'Requis'),
+                  color: data.chuteTensionPv > 1.5 ? PdfColors.red800 : null),
+            row(
+                'Fusible gPV par string',
+                data.stringsEnParallele < 3
+                    ? 'Non requis (< 3 strings)'
+                    : 'Requis'),
             row('Tension nominale du sectionneur DC (>= Ns x Voc froid)',
                 '${f(vocStringFroid)} V DC'),
             sousTitre('Côté batterie (DC)'),
@@ -1180,8 +1259,11 @@ class PdfService {
                 bold: true),
             row('Section batterie - critère chute de tension',
                 '${data.cableBatterieSectionMin.toStringAsFixed(2)} mm²'),
-            row('Section batterie retenue',
-                '${_sec(data.cableBatterieSection)} mm²',
+            row(
+                'Section batterie retenue',
+                data.cableBatterieLibelle.isNotEmpty
+                    ? data.cableBatterieLibelle
+                    : '${_sec(data.cableBatterieSection)} mm²',
                 bold: true),
             if (data.chuteTensionBatterie > 0)
               row('Chute de tension batterie (limite 1 %)',
@@ -1201,21 +1283,28 @@ class PdfService {
             row('Section AC retenue', '${_sec(data.cableAcSection)} mm²',
                 bold: true),
             if (data.chuteTensionAc > 0)
-              row('Chute de tension AC',
-                  '${f(data.chuteTensionAc, 2)} %'),
+              row('Chute de tension AC', '${f(data.chuteTensionAc, 2)} %'),
             sousTitre('Parafoudres et terre'),
             row('Parafoudres', 'DC type 2 (côté PV) et AC type 2'),
 
             // ==================== 8 bis. ACCESSOIRES ====================
             if (data.accessoires.isNotEmpty) ...[
               sectionTitle('8 bis. ACCESSOIRES ET MATÉRIEL DE RACCORDEMENT'),
-              ligneTab(['Désignation', 'Quantité', 'Prix unit.', 'Coût'],
-                  [6, 2, 3, 2],
-                  entete: true),
+              ligneTab([
+                'Désignation',
+                'Quantité',
+                'Prix unit.',
+                'Coût'
+              ], [
+                6,
+                2,
+                3,
+                2
+              ], entete: true),
               for (var i = 0; i < data.accessoires.length; i++)
                 pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(
-                      vertical: 2, horizontal: 4),
+                  padding:
+                      const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 4),
                   decoration: pw.BoxDecoration(
                     color: i % 2 == 0 ? PdfColors.white : PdfColors.grey100,
                     border: const pw.Border(
@@ -1231,8 +1320,7 @@ class PdfService {
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
                             pw.Text(_propre(data.accessoires[i].designation),
-                                style: pw.TextStyle(
-                                    font: font, fontSize: 8.5)),
+                                style: pw.TextStyle(font: font, fontSize: 8.5)),
                             if (data.accessoires[i].note.isNotEmpty)
                               pw.Text(_propre(data.accessoires[i].note),
                                   style: pw.TextStyle(
@@ -1280,22 +1368,87 @@ class PdfService {
                     ],
                   ),
                 ),
-              row(
-                  'Total accessoires chiffrés',
+              row('Total accessoires chiffrés',
                   '${f(data.accessoires.fold<double>(0, (s, a) => s + a.cout))} \$',
                   bold: true),
               if (data.accessoires.any((a) => !a.dansCatalogue))
-                row(
-                    'Statut',
+                row('Statut',
                     '${data.accessoires.where((a) => !a.dansCatalogue).length} accessoire(s) à ajouter dans le Catalogue (catégorie Accessoires)',
-                    color: PdfColors.orange800,
-                    wide: true),
+                    color: PdfColors.orange800, wide: true),
             ],
+
+            // ==================== 8 bis. PROTECTION BATTERIE ====================
+            sectionTitle('8 bis. PROTECTION DE LA BATTERIE'),
+            row('Fusible principal (par onduleur)',
+                '${calibreBat.toStringAsFixed(0)} A DC (NH ou classe T)'),
+            if (data.batterieBranchesParallele > 1)
+              row('Fusible par branche (${data.batterieBranchesParallele} branches)',
+                  '${calibreBranche.toStringAsFixed(0)} A DC'),
+            row('Sectionneur DC cadenassable',
+                '>= ${calibreBat.toStringAsFixed(0)} A, >= ${data.batterieTensionChargeMaxBanc.toStringAsFixed(0)} V DC'),
+            row('Pouvoir de coupure',
+                'Supérieur au courant de court-circuit indiqué par le fabricant de la batterie',
+                wide: true),
+            row('Emplacement', 'Fusible au plus près de la borne +',
+                wide: true),
+            row('Local',
+                'Ventilé (dégagement d\'hydrogène pour le plomb ouvert), sans flamme, bornes capotées',
+                wide: true),
+
+            // ==================== 8 ter. MISE À LA TERRE ====================
+            sectionTitle('8 ter. MISE À LA TERRE (valeurs indicatives)'),
+            row('Résistance de la prise de terre visée',
+                '<= 10 ohms (à mesurer)'),
+            row('Conducteur principal de terre (cuivre)', '>= 16 mm²'),
+            row('Cadres des modules et rails',
+                '>= 6 mm² (16 mm² si paratonnerre)'),
+            row('Conducteur PE de la sortie AC', '${_sec(sectionPe)} mm²'),
+            row('Éléments à relier à la barre de terre',
+                'Cadres, structures, coffrets, onduleurs, parafoudres DC et AC',
+                wide: true),
+
+            // ==================== 8 quater. SCHÉMA UNIFILAIRE ====================
+            sectionTitle('8 quater. SCHÉMA UNIFILAIRE DE PRINCIPE'),
+            if (!data.sansRegulateur)
+              _chaine(
+                  'Champ en couplage DC',
+                  [
+                    'Champ PV DC\n${data.modulesEnSerie}S x ${data.stringsEnParallele}P',
+                    '${_sec(data.cablePvSection)} mm²\nsectionneur + parafoudre',
+                    'Régulateurs MPPT\n${data.nombreMpptNecessaires} u',
+                    'DC',
+                    'Bus batterie\n${data.tensionBus.toStringAsFixed(0)} V',
+                  ],
+                  font),
+            if (data.lignesCouplageAc.length > 1)
+              _chaine(
+                  'Champ en couplage AC',
+                  [
+                    'Champ PV AC\n${data.lignesCouplageAc[1][1]}',
+                    'sectionneur DC + parafoudre',
+                    'Onduleur de champ\n${data.lignesCouplageAc.first[1]}',
+                    'disjoncteur AC',
+                    'Tableau AC',
+                  ],
+                  font),
+            _chaine(
+                'Stockage et distribution',
+                [
+                  'Batterie\n${data.batterieUnitesEnSerie}S x ${data.batterieBranchesParallele}P',
+                  'fusible ${calibreBat.toStringAsFixed(0)} A\n+ sectionneur\n${data.cableBatterieLibelle}',
+                  'Onduleur-chargeur\n${data.onduleurNombreNecessaires} u',
+                  'disj. ${data.disjoncteurAc.toStringAsFixed(0)} A + diff. 30 mA\n${_sec(data.cableAcSection)} mm²',
+                  'Tableau AC\ncharges',
+                ],
+                font),
+            pw.Text(
+                _propre(
+                    'Toutes les masses et les parafoudres sont reliés à la barre de terre. Schéma de principe, non destiné à l\'exécution.'),
+                style: pw.TextStyle(font: font, fontSize: 8)),
 
             // ==================== 9. IMPLANTATION ====================
             sectionTitle('9. IMPLANTATION'),
-            row(
-                'Surface des modules',
+            row('Surface des modules',
                 '${(surfaceModules > 0 ? surfaceModules : data.surfaceTotale).toStringAsFixed(1)} m²'),
             row('Surface à prévoir (toiture)',
                 '${data.surfaceTotale.toStringAsFixed(1)} m²'),
@@ -1331,11 +1484,15 @@ class PdfService {
             // ==================== 10 bis. RÉSEAU ====================
             if (data.reseauApplicable) ...[
               sectionTitle('10 bis. RACCORDEMENT RÉSEAU'),
-              row('Type de raccordement', 'Monophasé 230 V / 50 Hz'),
+              row(
+                  'Type de raccordement',
+                  data.acTriphase
+                      ? 'Triphasé 400 V / 50 Hz'
+                      : 'Monophasé 230 V / 50 Hz'),
               row('Puissance de raccordement recommandée',
                   '${f(data.puissanceInstallee / 1000 * 1.2, 2)} kVA'),
               row('Disjoncteur de branchement (>= 1,25 x P / U)',
-                  '${f(data.puissanceInstallee / 230 * 1.25)} A'),
+                  '${f(data.puissanceInstallee / (data.acTriphase ? 690 : 230) * 1.25)} A'),
               row('Compteur de production / injection',
                   'Compteur bidirectionnel (si injection autorisée)',
                   wide: true),
@@ -1368,7 +1525,8 @@ class PdfService {
                   '${data.budgetCables.toStringAsFixed(0)} \$'),
               row('Installation + logistique (estimé 15 %)',
                   '${data.budgetInstallation.toStringAsFixed(0)} \$'),
-              row('TOTAL INDICATIF', '${data.budgetTotal.toStringAsFixed(0)} \$',
+              row('TOTAL INDICATIF',
+                  '${data.budgetTotal.toStringAsFixed(0)} \$',
                   bold: true),
               row('Coût par Wc installé',
                   '${data.budgetParWc.toStringAsFixed(2)} \$/Wc'),
@@ -1488,7 +1646,13 @@ class PdfService {
                 'Modules',
                 'Np (strings)',
                 'Puissance (Wc)'
-              ], [2, 2, 2, 2, 3], entete: true),
+              ], [
+                2,
+                2,
+                2,
+                2,
+                3
+              ], entete: true),
               for (final r in data.tableauSeries)
                 ligneTab(
                   [
@@ -1533,6 +1697,25 @@ class PdfService {
                     style: pw.TextStyle(font: font, fontSize: 9)),
               ),
             ],
+
+            // ==================== VALIDATION ====================
+            pw.SizedBox(height: 14),
+            pw.Text(
+                _propre(
+                    'Étude à valider par un technicien qualifié avant réalisation.'),
+                style: pw.TextStyle(font: fontBold, fontSize: 9)),
+            pw.SizedBox(height: 28),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                for (final s in [
+                  'Signature du client',
+                  'Signature de l\'installateur'
+                ])
+                  pw.Text('$s : ______________________',
+                      style: pw.TextStyle(font: font, fontSize: 9)),
+              ],
+            ),
 
             // ==================== SOURCES ET LIMITES ====================
             pw.SizedBox(height: 14),

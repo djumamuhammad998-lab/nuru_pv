@@ -99,13 +99,19 @@ class _ChargesPageState extends State<ChargesPage> {
         return sum + (p * q);
       });
 
-  double get _totalPicDemarrage => _projetCharges.fold(0.0, (sum, item) {
-        double p =
-            (item['puissancePerso'] ?? item['puissanceBiblio']).toDouble();
-        double q = item['quantite'].toDouble();
-        double d = item['demarrage'].toDouble();
-        return sum + (p * q * d);
-      });
+  /// Puissance installée + surcharge du plus fort démarrage
+  double get _totalPicDemarrage {
+    double total = 0.0, surcharge = 0.0;
+    for (final item in _projetCharges) {
+      final double p =
+          (item['puissancePerso'] ?? item['puissanceBiblio']).toDouble();
+      final double q = item['quantite'].toDouble();
+      final double d = item['demarrage'].toDouble();
+      total += p * q;
+      if (p * q * (d - 1) > surcharge) surcharge = p * q * (d - 1);
+    }
+    return total + surcharge;
+  }
 
   int get _lignesSuperieures24h => _projetCharges
       .where((item) =>

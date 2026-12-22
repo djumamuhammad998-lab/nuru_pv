@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/constants/catalogue_defaut.dart';
+import '../../core/constants/onduleurs_reseau_defaut.dart';
 
 class CataloguePage extends StatefulWidget {
   const CataloguePage({super.key});
@@ -74,7 +75,7 @@ class _CataloguePageState extends State<CataloguePage> {
       'nbMppt': ['Nombre d\'entrées MPPT', '1'],
     },
     'Onduleurs': {
-      'courantChargeur': ['Courant chargeur max (A)', '30'],
+      'courantChargeur': ['Courant de charge max (A)', '30'],
       'surchargeMax': ['Surcharge max (× puissance continue)', '2'],
     },
     'Régulateurs': {
@@ -200,16 +201,32 @@ class _CataloguePageState extends State<CataloguePage> {
     _box.put('tfe_equipements', true);
   }
 
+  /// Ajoute (une seule fois) les onduleurs réseau du catalogue par défaut.
+  /// Ceux que vous avez déjà ou supprimés ensuite ne sont pas touchés.
+  void _ajouterOnduleursReseau() {
+    if (_box.get('onduleurs_reseau_v2') == true) return;
+    final liste = List.from(_box.get('catalogue', defaultValue: []));
+    for (final e in OnduleursReseauDefaut.liste) {
+      if (!liste.any((x) => x is Map && x['nom'] == e['nom'])) {
+        liste.add(Map<String, dynamic>.from(e));
+      }
+    }
+    _box.put('catalogue', liste);
+    _box.put('onduleurs_reseau_v2', true);
+  }
+
   void _chargerCatalogue() {
     final data = _box.get('catalogue', defaultValue: null);
     if (data == null || (data is List && data.isEmpty)) {
       if (!_box.containsKey('catalogue')) {
         _reinitialiserCatalogueBase();
       } else {
+        _ajouterOnduleursReseau();
         _ajouterEquipementsTfe();
         setState(() => _catalogue = List.from(_box.get('catalogue')));
       }
     } else {
+      _ajouterOnduleursReseau();
       _ajouterEquipementsTfe();
       setState(() => _catalogue = List.from(_box.get('catalogue')));
     }
@@ -220,6 +237,8 @@ class _CataloguePageState extends State<CataloguePage> {
     final demoData = CatalogueDefaut.composants;
     _box.put('catalogue', List.from(demoData));
     _box.delete('tfe_equipements');
+    _box.delete('onduleurs_reseau_v2');
+    _ajouterOnduleursReseau();
     _ajouterEquipementsTfe();
     setState(() => _catalogue = List.from(_box.get('catalogue')));
   }
@@ -742,6 +761,10 @@ class _CataloguePageState extends State<CataloguePage> {
                     }
 
                     nouvelEquipement.addAll(_valeursSup(categorie, sup));
+                    if (categorie == 'Onduleurs') {
+                      nouvelEquipement['specs'] =
+                          '${tensionOndController.text} V • ${puissanceOndController.text} W • charge ${nouvelEquipement['courantChargeur']} A';
+                    }
                     if (categorie == 'Régulateurs') {
                       final bus = double.tryParse(tensionBusLiee);
                       if (bus == null) {
@@ -1292,6 +1315,10 @@ class _CataloguePageState extends State<CataloguePage> {
                     }
 
                     equipementModifie.addAll(_valeursSup(categorie, sup));
+                    if (categorie == 'Onduleurs') {
+                      equipementModifie['specs'] =
+                          '${tensionOndController.text} V • ${puissanceOndController.text} W • charge ${equipementModifie['courantChargeur']} A';
+                    }
                     if (categorie == 'Régulateurs') {
                       final bus = double.tryParse(tensionBusLiee);
                       if (bus == null) {

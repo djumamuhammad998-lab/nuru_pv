@@ -32,7 +32,8 @@ class LoadItem {
   double get installedPower => quantity * power;
 
   // --- SURCHARGE DE DÉMARRAGE (PIC) ---
-  // Calcule la puissance maximale que l'appareil tire brièvement au démarrage (W)
-  // Formule : Puissance * Quantité * Facteur de démarrage
-  double get startSurge => installedPower * startFactor;
+  // Puissance EN PLUS au démarrage (W) : nulle si le facteur vaut 1
+  // Formule : Puissance * Quantité * (Facteur - 1)
+  double get startSurge =>
+      startFactor > 1 ? installedPower * (startFactor - 1) : 0.0;
 }
